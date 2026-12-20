@@ -1,0 +1,2163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>College Life 3D Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #071224;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Glassmorphic UI Panels */
+        .glass {
+            background: rgba(10, 20, 40, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1.5px solid rgba(0, 0, 0, 0.7);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+            transition: transform 0.15s ease, background 0.15s ease;
+        }
+        #crosshair.active {
+            transform: translate(-50%, -50%) scale(1.7);
+            background: #f59e0b;
+        }
+
+        /* Projected NPC Speech Bubbles */
+        #speech-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 8;
+            overflow: hidden;
+        }
+        .npc-bubble {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            background: rgba(255, 255, 255, 0.96);
+            color: #0f172a;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            white-space: nowrap;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(15, 23, 42, 0.15);
+        }
+        .npc-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-top: 6px solid rgba(255, 255, 255, 0.96);
+        }
+
+        /* Mobile Virtual Joystick */
+        #joystick-zone {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.45);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(6px);
+            z-index: 25;
+            touch-action: none;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        #joystick-knob {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #fbbf24, #d97706);
+            border: 2px solid rgba(255, 255, 255, 0.75);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            transform: translate(0px, 0px);
+        }
+
+        /* Mobile Action Buttons */
+        #mobile-actions {
+            position: fixed;
+            bottom: 20px;
+            right: 18px;
+            z-index: 25;
+            display: none;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+            touch-action: none;
+        }
+        .touch-btn {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            font-weight: 700;
+            color: #fff;
+            background: rgba(15, 23, 42, 0.72);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(8px);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+            touch-action: none;
+            transition: transform 0.1s ease, background 0.15s ease;
+        }
+        .touch-btn:active { transform: scale(0.92); }
+        .touch-btn.sprint-active {
+            background: rgba(37, 99, 235, 0.85);
+            border-color: #93c5fd;
+        }
+        .touch-btn.interact-ready {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #071224;
+            border-color: #fef3c7;
+            animation: pulseGlow 1.4s infinite;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65); }
+            50% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+        }
+
+        .color-swatch.selected {
+            outline: 3px solid #fbbf24;
+            outline-offset: 2px;
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="text-white antialiased">
+
+    <!-- 3D WebGL Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- Projected NPC Speech Bubbles -->
+    <div id="speech-layer"></div>
+
+    <!-- Center Crosshair -->
+    <div id="crosshair"></div>
+
+    <!-- TOP HUD BAR -->
+    <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-start justify-between gap-2 pointer-events-none">
+        <!-- Left: Student Card & Vitals -->
+        <div class="glass rounded-2xl p-2.5 sm:p-3 pointer-events-auto flex flex-col gap-1.5 w-[210px] sm:w-[270px]">
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span id="hud-name" class="font-display font-bold text-xs sm:text-sm text-white truncate">Aarav</span>
+                        <span id="hud-dept" class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-400/30">MECH</span>
+                    </div>
+                    <div id="hud-zone" class="text-[11px] text-sky-300 font-semibold truncate">Main Gate</div>
+                </div>
+                <div class="text-right shrink-0">
+                    <div id="hud-money" class="text-xs sm:text-sm font-extrabold text-emerald-400">₹250</div>
+                    <div id="hud-day" class="text-[10px] text-slate-300 font-medium">Day 1</div>
+                </div>
+            </div>
+
+            <!-- Energy & Hunger Bars -->
+            <div class="grid grid-cols-2 gap-2 text-[10px]">
+                <div>
+                    <div class="flex justify-between text-slate-300 mb-0.5">
+                        <span><i class="fa-solid fa-bolt text-amber-400"></i> Energy</span>
+                        <span id="hud-energy-val">100%</span>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div id="hud-energy-bar" class="h-full bg-gradient-to-r from-emerald-400 to-lime-400 transition-all" style="width:100%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-slate-300 mb-0.5">
+                        <span><i class="fa-solid fa-utensils text-orange-400"></i> Hunger</span>
+                        <span id="hud-hunger-val">100%</span>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div id="hud-hunger-bar" class="h-full bg-gradient-to-r from-orange-400 to-amber-400 transition-all" style="width:100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Academic & Sports Micro-Stats -->
+            <div class="flex items-center justify-between text-[10px] pt-1 border-t border-white/10 text-slate-300">
+                <span>Att: <b id="hud-att" class="text-white">75%</b></span>
+                <span>CGPA: <b id="hud-cgpa" class="text-amber-300">7.80</b></span>
+                <span>Goals: <b id="hud-goals" class="text-lime-400">0</b></span>
+                <span>XP: <b id="hud-xp" class="text-sky-300">0</b></span>
+            </div>
+        </div>
+
+        <!-- Center: Active Objective / Token / Held Item Banner -->
+        <div id="objective-banner" class="hidden md:flex items-center gap-2 glass rounded-full px-4 py-2 text-xs font-semibold text-amber-200 border border-amber-400/40 pointer-events-auto max-w-md">
+            <i id="objective-icon" class="fa-solid fa-compass text-amber-400"></i>
+            <span id="objective-text" class="truncate">Explore the Campus!</span>
+        </div>
+
+        <!-- Right: Quick Controls + Minimap -->
+        <div class="flex flex-col items-end gap-2 pointer-events-none">
+            <div class="flex items-center gap-1.5 pointer-events-auto flex-wrap justify-end">
+                <button id="btn-cam-mode" class="glass hover:bg-white/15 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center gap-1.5" title="Toggle 3rd / 1st Person (V)">
+                    <i class="fa-solid fa-video text-sky-400"></i>
+                    <span id="cam-label" class="hidden sm:inline">3rd Person</span>
+                </button>
+                <button id="btn-time-cycle" class="glass hover:bg-white/15 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center gap-1.5" title="Switch Time of Day">
+                    <i id="time-icon" class="fa-solid fa-sun text-amber-400"></i>
+                    <span id="time-label" class="hidden sm:inline">Day</span>
+                </button>
+                <button id="btn-teleport-toggle" class="glass hover:bg-white/15 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center gap-1.5" title="GPS Teleport">
+                    <i class="fa-solid fa-location-dot text-rose-400"></i>
+                    <span class="hidden sm:inline">GPS</span>
+                </button>
+                <button id="btn-missions-toggle" class="glass hover:bg-white/15 active:scale-95 transition rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center gap-1.5" title="Missions">
+                    <i class="fa-solid fa-list-check text-emerald-400"></i>
+                    <span id="mission-badge" class="text-emerald-300 font-bold">0/6</span>
+                </button>
+                <button id="btn-touch-toggle" class="glass hover:bg-white/15 active:scale-95 transition rounded-xl w-8 h-8 flex items-center justify-center text-xs" title="Toggle Touch Controls">
+                    <i class="fa-solid fa-gamepad text-amber-300"></i>
+                </button>
+            </div>
+
+            <!-- Live 2D Top-Down Campus Minimap -->
+            <div class="glass rounded-2xl p-1.5 pointer-events-auto hidden sm:flex flex-col items-center">
+                <canvas id="minimap-canvas" width="124" height="124" class="rounded-xl bg-slate-950/90 border border-white/10"></canvas>
+                <span class="text-[9px] font-bold tracking-widest uppercase text-slate-400 mt-0.5">CAMPUS RADAR</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- MOBILE OBJECTIVE PILL (Shown below HUD on small screens when active) -->
+    <div id="mobile-objective" class="fixed top-28 left-1/2 -translate-x-1/2 z-20 hidden md:hidden items-center gap-1.5 glass rounded-full px-3 py-1.5 text-[11px] font-semibold text-amber-200 border border-amber-400/40 max-w-[92vw]">
+        <i id="mob-obj-icon" class="fa-solid fa-compass text-amber-400 shrink-0"></i>
+        <span id="mob-obj-text" class="truncate"></span>
+    </div>
+
+    <!-- GPS TELEPORT DRAWER -->
+    <div id="teleport-drawer" class="fixed top-14 right-3 z-30 hidden glass rounded-2xl p-2.5 w-56 space-y-1 max-h-[75vh] overflow-y-auto">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-2 pb-1 border-b border-white/10">
+            Campus GPS Teleport
+        </div>
+        <button data-tp="gate" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-archway text-amber-400 w-4"></i> Main Gate &amp; Plaza</button>
+        <button data-tp="classroom" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-chalkboard-user text-yellow-300 w-4"></i> Academic Classroom</button>
+        <button data-tp="library" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-book-open text-indigo-300 w-4"></i> Central Library</button>
+        <button data-tp="canteen" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-mug-hot text-amber-500 w-4"></i> Campus Canteen</button>
+        <button data-tp="mech" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-gears text-orange-400 w-4"></i> Mechanical Workshop</button>
+        <button data-tp="cse" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-laptop-code text-sky-400 w-4"></i> CSE Computer Lab</button>
+        <button data-tp="entc" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-microchip text-cyan-300 w-4"></i> ENTC Circuit Lab</button>
+        <button data-tp="hostel" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-bed text-emerald-400 w-4"></i> Student Hostel</button>
+        <button data-tp="sports" class="tp-item w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/15 text-xs flex items-center gap-2"><i class="fa-solid fa-futbol text-lime-400 w-4"></i> Sports Ground</button>
+    </div>
+
+    <!-- COLLAPSIBLE MISSION CHECKLIST -->
+    <aside id="missions-panel" class="fixed top-32 sm:top-36 left-2 sm:left-3 z-20 hidden glass rounded-2xl p-3 w-64 sm:w-72">
+        <div class="flex items-center justify-between pb-1.5 mb-2 border-b border-white/10">
+            <span class="text-xs font-display font-bold text-amber-400 flex items-center gap-1.5">
+                <i class="fa-solid fa-trophy"></i> College Life Missions
+            </span>
+            <button id="btn-close-missions" class="text-slate-400 hover:text-white text-xs px-1"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <ul id="mission-list" class="space-y-1.5 text-xs"></ul>
+    </aside>
+
+    <!-- INTERACTION PROMPT PILL -->
+    <div id="interact-prompt" class="fixed bottom-28 sm:bottom-14 left-1/2 -translate-x-1/2 z-20 hidden items-center gap-2 px-4 py-2 rounded-full bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-2xl border-2 border-amber-200 cursor-pointer">
+        <i id="interact-icon" class="fa-solid fa-hand-pointer"></i>
+        <span id="interact-text">Press [E] to Interact</span>
+    </div>
+
+    <!-- SEATED ACTION BAR (Shown while physically seated on a chair) -->
+    <div id="seated-bar" class="fixed bottom-28 sm:bottom-14 left-1/2 -translate-x-1/2 z-25 hidden items-center gap-2 glass px-3.5 py-2 rounded-2xl border border-amber-400/40">
+        <button id="btn-seated-action" class="hidden px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow transition flex items-center gap-1.5">
+            <i id="seated-action-icon" class="fa-solid fa-play"></i>
+            <span id="seated-action-label">Action</span>
+        </button>
+        <button id="btn-stand-up" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow transition flex items-center gap-1.5">
+            <i class="fa-solid fa-person-walking"></i>
+            <span>Stand Up [E]</span>
+        </button>
+    </div>
+
+    <!-- EATING PROGRESS BAR OVERLAY -->
+    <div id="eating-overlay" class="fixed bottom-44 sm:bottom-28 left-1/2 -translate-x-1/2 z-30 hidden flex-col items-center gap-1.5 glass px-5 py-3 rounded-2xl border border-amber-400/50 w-64">
+        <div class="text-xs font-bold text-amber-300 flex items-center gap-2">
+            <i class="fa-solid fa-utensils animate-bounce"></i>
+            <span id="eating-label">Eating...</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="eating-bar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-100" style="width:0%"></div>
+        </div>
+    </div>
+
+    <!-- DESKTOP CONTROLS HINT -->
+    <div class="fixed bottom-3 left-3 z-15 hidden md:flex items-center gap-3 glass rounded-xl px-3 py-1.5 text-[11px] text-slate-300 pointer-events-none">
+        <span><b class="text-amber-400">WASD</b> Move</span>
+        <span><b class="text-amber-400">Shift</b> Sprint</span>
+        <span><b class="text-amber-400">Space</b> Jump</span>
+        <span><b class="text-amber-400">Drag</b> Look</span>
+        <span><b class="text-amber-400">E</b> Interact / Sit</span>
+        <span><b class="text-amber-400">V</b> Camera</span>
+    </div>
+
+    <!-- MOBILE VIRTUAL JOYSTICK -->
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+    <!-- MOBILE TOUCH ACTION BUTTONS -->
+    <div id="mobile-actions">
+        <div class="flex gap-2">
+            <button id="btn-touch-cam" class="touch-btn"><i class="fa-solid fa-video text-sm mb-0.5"></i><span>CAM</span></button>
+            <button id="btn-touch-interact" class="touch-btn"><i class="fa-solid fa-hand-pointer text-sm mb-0.5"></i><span>ACT</span></button>
+        </div>
+        <div class="flex gap-2">
+            <button id="btn-touch-sprint" class="touch-btn"><i class="fa-solid fa-person-running text-sm mb-0.5"></i><span>RUN</span></button>
+            <button id="btn-touch-jump" class="touch-btn"><i class="fa-solid fa-arrow-up text-sm mb-0.5"></i><span>JUMP</span></button>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION BANNER -->
+    <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-amber-400/60 text-white text-xs sm:text-sm font-semibold shadow-2xl flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-300 max-w-[90vw] text-center">
+        <i id="toast-icon" class="fa-solid fa-star text-amber-400 shrink-0"></i>
+        <span id="toast-msg">Welcome!</span>
+    </div>
+
+    <!-- UNIVERSAL ACTIVITY MODAL (Canteen Bill, Library Books, Classroom Lecture, Lab Practicals, Hostel) -->
+    <div id="activity-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass rounded-3xl max-w-xl w-full overflow-hidden border border-white/20 shadow-2xl flex flex-col max-h-[88vh]">
+            <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-4 sm:p-5 flex items-center justify-between border-b border-white/10 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="modal-icon-box" class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center text-lg shrink-0">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 id="modal-title" class="font-display font-bold text-base sm:text-xl text-white truncate">Activity</h2>
+                        <p id="modal-subtitle" class="text-xs text-amber-300 truncate">Engineering College Campus</p>
+                    </div>
+                </div>
+                <button id="btn-modal-close" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="p-4 sm:p-5 overflow-y-auto space-y-4 text-sm text-slate-200"></div>
+        </div>
+    </div>
+
+    <!-- CHARACTER CREATION START OVERLAY -->
+    <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md overflow-y-auto">
+        <div class="glass rounded-3xl max-w-lg w-full p-6 sm:p-7 border border-amber-400/30 shadow-2xl my-auto">
+            <div class="text-center">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 flex items-center justify-center text-2xl shadow-lg mb-3">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+                <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-white">
+                    College Life <span class="text-amber-400">3D Simulator</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-300 mt-1.5">
+                    Real campus life: Pay bills &amp; get served by the Canteen Waiter, pick books from Library shelves to read at tables, sit in Class with your Teacher, and run Lab Practicals!
+                </p>
+            </div>
+
+            <div class="mt-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Student Name</label>
+                    <input id="input-name" type="text" value="Aarav" maxlength="16" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/20 text-white text-sm font-semibold focus:outline-none focus:border-amber-400">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Engineering Branch</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button type="button" data-dept="MECH" class="dept-btn px-2 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs border border-amber-300">Mechanical</button>
+                        <button type="button" data-dept="CSE" class="dept-btn px-2 py-2 rounded-xl bg-slate-800/80 text-slate-200 font-semibold text-xs border border-white/15 hover:bg-slate-700">CSE / IT</button>
+                        <button type="button" data-dept="ENTC" class="dept-btn px-2 py-2 rounded-xl bg-slate-800/80 text-slate-200 font-semibold text-xs border border-white/15 hover:bg-slate-700">ENTC</button>
+                        <button type="button" data-dept="CIVIL" class="dept-btn px-2 py-2 rounded-xl bg-slate-800/80 text-slate-200 font-semibold text-xs border border-white/15 hover:bg-slate-700">Civil</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Hoodie Color</label>
+                    <div class="flex items-center gap-3">
+                        <button type="button" data-color="#2563eb" class="color-swatch selected w-8 h-8 rounded-full bg-blue-600 transition"></button>
+                        <button type="button" data-color="#dc2626" class="color-swatch w-8 h-8 rounded-full bg-red-600 transition"></button>
+                        <button type="button" data-color="#059669" class="color-swatch w-8 h-8 rounded-full bg-emerald-600 transition"></button>
+                        <button type="button" data-color="#7c3aed" class="color-swatch w-8 h-8 rounded-full bg-violet-600 transition"></button>
+                        <button type="button" data-color="#ea580c" class="color-swatch w-8 h-8 rounded-full bg-orange-600 transition"></button>
+                        <button type="button" data-color="#0f172a" class="color-swatch w-8 h-8 rounded-full bg-slate-900 border border-white/30 transition"></button>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-start-sim" class="mt-6 w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 text-slate-950 font-display font-extrabold text-base shadow-xl transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-play"></i>
+                <span>Enter College Campus</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * COLLEGE LIFE 3D SIMULATOR — REALISTIC OPEN-WORLD ENGINE
+         * Step-by-Step Canteen (Bill -> Waiter -> Sit & Eat), Library (Shelf -> Table),
+         * Classroom (Teacher NPC + Seated Lecture), Mechanical Lathe & CSE/ENTC Labs
+         * ============================================================================
+         */
+
+        let scene, camera, renderer, clock;
+        let sunLight, hemiLight, starsMesh, waypointRing;
+        let isGameStarted = false;
+        let isModalOpen = false;
+        let isEating = false;
+        let isTouchMode = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        let isFirstPerson = false;
+        let timeModeIdx = 0; // 0: Day, 1: Sunset, 2: Night
+
+        const stats = {
+            name: 'Aarav',
+            dept: 'MECH',
+            outfitColor: '#2563eb',
+            money: 250,
+            energy: 100,
+            hunger: 85,
+            attendance: 75,
+            cgpa: 7.80,
+            day: 1,
+            xp: 0,
+            goals: 0
+        };
+
+        // Step-by-Step Realistic Workflow State
+        const workflow = {
+            // Canteen: null | { token, item, status: 'paid' | 'carrying' }
+            canteenOrder: null,
+            tokenCounter: 101,
+            // Library: null | bookObject
+            heldBook: null
+        };
+
+        const player = {
+            pos: new THREE.Vector3(0, 0, 82),
+            velY: 0,
+            yaw: 0,
+            pitch: 0.14,
+            onGround: true,
+            isSeated: false,
+            seatContext: null, // 'classroom' | 'library' | 'canteen' | 'cse'
+            savedPos: new THREE.Vector3(),
+            sprintingTouch: false,
+            mesh: null,
+            parts: {}
+        };
+
+        const MISSIONS = [
+            { id: 'class', title: 'Sit in Classroom & Attend Teacher’s Lecture', xp: 30, done: false },
+            { id: 'canteen', title: 'Pay Bill, Collect from Waiter & Eat at Canteen', xp: 30, done: false },
+            { id: 'library', title: 'Pick a Book from Shelf & Read at Library Table', xp: 30, done: false },
+            { id: 'practical', title: 'Complete a Dept Practical (Mech/CSE/ENTC)', xp: 40, done: false },
+            { id: 'sports', title: 'Score a Goal or Basket at Sports Ground', xp: 35, done: false },
+            { id: 'hostel', title: 'Sleep in Hostel Room to start Next Day', xp: 25, done: false }
+        ];
+
+        // World Collections
+        const interactables = [];
+        const roamingNPCs = [];
+        const staffNPCs = {}; // teacher, librarian, cashier, waiter
+        const trees = [];
+        const clouds = [];
+        const spinningGears = [];
+        const fans = [];
+        const fountainDrops = [];
+        const nightLights = [];
+        const nightEmissives = [];
+        const minimapBuildings = [];
+        let football = { mesh: null, vel: new THREE.Vector3() };
+        let basketball = { mesh: null, active: false, t: 0, start: new THREE.Vector3(), end: new THREE.Vector3() };
+        let activeInteractable = null;
+
+        // Input State
+        const keys = {};
+        const joyInput = { x: 0, y: 0, active: false, touchId: null };
+        const lookTouch = { active: false, touchId: null, lastX: 0, lastY: 0 };
+        let isMouseDragging = false, lastMouseX = 0, lastMouseY = 0;
+
+        // --- DATA: CANTEEN MENU & LIBRARY BOOKS ---
+        const CANTEEN_MENU = [
+            { id: 'chai', name: 'Cutting Chai', price: 15, energy: 15, hunger: 12, icon: 'fa-mug-hot' },
+            { id: 'vadapav', name: 'Mumbai Vada Pav', price: 20, energy: 20, hunger: 28, icon: 'fa-burger' },
+            { id: 'samosa', name: 'Samosa Plate (2 pcs)', price: 25, energy: 18, hunger: 32, icon: 'fa-pizza-slice' },
+            { id: 'maggi', name: 'Masala Maggi', price: 40, energy: 28, hunger: 42, icon: 'fa-bowl-food' },
+            { id: 'coffee', name: 'Cold Coffee', price: 50, energy: 40, hunger: 18, icon: 'fa-glass-water' },
+            { id: 'thali', name: 'Special Student Thali', price: 90, energy: 55, hunger: 80, icon: 'fa-utensils' }
+        ];
+
+        const LIBRARY_BOOKS = [
+            {
+                id: 'thermo', title: 'Thermodynamics Vol. 1', author: 'Prof. R. K. Sharma', color: '#ea580c',
+                pages: [
+                    'Page 1 — First Law: Energy can neither be created nor destroyed. For a closed system, ΔU = Q - W, linking heat transfer and mechanical work.',
+                    'Page 2 — Carnot Efficiency: No heat engine can exceed the Carnot efficiency η = 1 - (T_cold / T_hot) operating between two thermal reservoirs.',
+                    'Page 3 — Turbines & IC Engines: Otto and Diesel cycles model spark-ignition and compression-ignition engines used in modern vehicles.'
+                ]
+            },
+            {
+                id: 'dsa', title: 'Data Structures & Algorithms', author: 'Dr. N. Kulkarni', color: '#2563eb',
+                pages: [
+                    'Page 1 — Big-O Analysis: Binary Search runs in O(log n) time on sorted arrays, while Merge Sort guarantees O(n log n) worst-case sorting.',
+                    'Page 2 — Graphs & Shortest Paths: Breadth-First Search finds shortest unweighted paths; Dijkstra’s Algorithm handles weighted road networks.',
+                    'Page 3 — Dynamic Programming: Store overlapping subproblem results in a table to turn exponential recursion into fast polynomial solutions.'
+                ]
+            },
+            {
+                id: 'digital', title: 'Digital Electronics', author: 'Prof. S. Deshmukh', color: '#0891b2',
+                pages: [
+                    'Page 1 — Universal Gates: NAND and NOR gates can construct any Boolean logic function using De Morgan’s Theorems.',
+                    'Page 2 — Flip-Flops & Registers: Clocked D and JK flip-flops store binary state, forming the backbone of CPU registers and counters.',
+                    'Page 3 — Microcontrollers: Timers, PWM outputs, and ADC channels allow digital processors to control motors and read real-world sensors.'
+                ]
+            },
+            {
+                id: 'maths', title: 'Engineering Mathematics', author: 'Dr. P. Joshi', color: '#059669',
+                pages: [
+                    'Page 1 — Laplace Transforms: Convert differential equations in the time domain into algebraic equations in the s-domain for easy circuit analysis.',
+                    'Page 2 — Matrices & Eigenvalues: Eigenvalues determine natural vibration frequencies in mechanical structures and stability in control systems.',
+                    'Page 3 — Fourier Series: Any periodic signal can be decomposed into a sum of sine and cosine harmonics.'
+                ]
+            }
+        ];
+
+        // --- PROCEDURAL TEXTURES ---
+        function createSignTexture(title, sub = '', bg = '#0f172a', border = '#f59e0b', fg = '#fef08a', w = 512, h = 140) {
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = border; ctx.lineWidth = 8; ctx.strokeRect(6, 6, w - 12, h - 12);
+            ctx.fillStyle = fg; ctx.font = 'bold 32px Plus Jakarta Sans, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(title, w / 2, sub ? h * 0.4 : h * 0.5);
+            if (sub) {
+                ctx.fillStyle = '#e2e8f0'; ctx.font = '600 18px Inter, sans-serif';
+                ctx.fillText(sub, w / 2, h * 0.74);
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createChalkboardTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#14532d'; ctx.fillRect(0, 0, 512, 256);
+            ctx.strokeStyle = '#78350f'; ctx.lineWidth = 14; ctx.strokeRect(0, 0, 512, 256);
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.font = 'bold 24px monospace';
+            ctx.fillText('TODAY: ENGINEERING FUNDAMENTALS', 28, 48);
+            ctx.font = '18px monospace';
+            ctx.fillText('1. F = m * a  (Newton 2nd Law)', 28, 96);
+            ctx.fillText('2. V = I * R  (Ohm’s Law)', 28, 132);
+            ctx.fillText('3. Binary Search: O(log n)', 28, 168);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText('-> Sit at any desk to attend lecture!', 28, 218);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // --- HUD, OBJECTIVE & TOAST ---
+        let toastTimer = null;
+        function showToast(msg, icon = 'fa-star') {
+            const el = document.getElementById('toast-banner');
+            document.getElementById('toast-msg').textContent = msg;
+            document.getElementById('toast-icon').className = `fa-solid ${icon} text-amber-400 shrink-0`;
+            el.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 3400);
+        }
+
+        function setObjective(text, icon = 'fa-compass', waypointPos = null) {
+            const desk = document.getElementById('objective-banner');
+            const mob = document.getElementById('mobile-objective');
+            if (!text) {
+                desk.classList.add('hidden'); desk.classList.remove('flex');
+                mob.classList.add('hidden'); mob.classList.remove('flex');
+                if (waypointRing) waypointRing.visible = false;
+                return;
+            }
+            document.getElementById('objective-text').textContent = text;
+            document.getElementById('objective-icon').className = `fa-solid ${icon} text-amber-400`;
+            desk.classList.remove('hidden'); desk.classList.add('flex');
+
+            document.getElementById('mob-obj-text').textContent = text;
+            document.getElementById('mob-obj-icon').className = `fa-solid ${icon} text-amber-400 shrink-0`;
+            mob.classList.remove('hidden'); mob.classList.add('flex');
+
+            if (waypointRing && waypointPos) {
+                waypointRing.position.set(waypointPos.x, 0.25, waypointPos.z);
+                waypointRing.visible = true;
+            } else if (waypointRing) {
+                waypointRing.visible = false;
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-name').textContent = stats.name;
+            document.getElementById('hud-dept').textContent = stats.dept;
+            document.getElementById('hud-money').textContent = `₹${stats.money}`;
+            document.getElementById('hud-day').textContent = `Day ${stats.day}`;
+            document.getElementById('hud-energy-val').textContent = `${Math.round(stats.energy)}%`;
+            document.getElementById('hud-energy-bar').style.width = `${Math.round(stats.energy)}%`;
+            document.getElementById('hud-hunger-val').textContent = `${Math.round(stats.hunger)}%`;
+            document.getElementById('hud-hunger-bar').style.width = `${Math.round(stats.hunger)}%`;
+            document.getElementById('hud-att').textContent = `${Math.min(100, stats.attendance)}%`;
+            document.getElementById('hud-cgpa').textContent = Math.min(10, stats.cgpa).toFixed(2);
+            document.getElementById('hud-goals').textContent = stats.goals;
+            document.getElementById('hud-xp').textContent = stats.xp;
+        }
+
+        function completeMission(id) {
+            const m = MISSIONS.find(x => x.id === id);
+            if (!m || m.done) return;
+            m.done = true;
+            stats.xp += m.xp;
+            renderMissions();
+            updateHUD();
+            showToast(`Mission Complete: ${m.title} (+${m.xp} XP)`, 'fa-trophy');
+        }
+
+        function renderMissions() {
+            const ul = document.getElementById('mission-list');
+            ul.innerHTML = '';
+            let doneCount = 0;
+            MISSIONS.forEach(m => {
+                if (m.done) doneCount++;
+                const li = document.createElement('li');
+                li.className = `flex items-start gap-2 p-1.5 rounded-lg ${m.done ? 'bg-emerald-500/15 text-emerald-300 line-through opacity-80' : 'bg-white/5 text-slate-200'}`;
+                li.innerHTML = `
+                    <i class="fa-solid ${m.done ? 'fa-circle-check text-emerald-400' : 'fa-circle text-slate-500'} mt-0.5 text-[10px]"></i>
+                    <span class="flex-1 leading-snug">${m.title}</span>
+                    <span class="text-[10px] font-bold text-amber-400 shrink-0">+${m.xp}</span>
+                `;
+                ul.appendChild(li);
+            });
+            document.getElementById('mission-badge').textContent = `${doneCount}/${MISSIONS.length}`;
+        }
+
+        // --- MODAL CONTROLLER ---
+        function openActivityModal(title, subtitle, icon, bodyHTML) {
+            isModalOpen = true;
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-subtitle').textContent = subtitle;
+            document.getElementById('modal-icon-box').innerHTML = `<i class="fa-solid ${icon}"></i>`;
+            document.getElementById('modal-body').innerHTML = bodyHTML;
+            const modal = document.getElementById('activity-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeActivityModal() {
+            isModalOpen = false;
+            const modal = document.getElementById('activity-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // --- PHYSICAL SEATING SYSTEM (Classroom, Library, Canteen, CSE Lab) ---
+        function sitOnChair(chairPos, lookTarget, context) {
+            player.savedPos.copy(player.pos);
+            player.isSeated = true;
+            player.seatContext = context;
+            player.pos.set(chairPos.x, 0, chairPos.z);
+
+            const dir = new THREE.Vector3().subVectors(lookTarget, chairPos);
+            const faceAngle = Math.atan2(-dir.x, -dir.z);
+            player.mesh.rotation.y = faceAngle;
+            player.yaw = faceAngle;
+
+            // Apply Articulated Seated Pose
+            player.parts.legLPivot.rotation.x = -Math.PI / 2.1;
+            player.parts.legRPivot.rotation.x = -Math.PI / 2.1;
+            player.parts.armLPivot.rotation.x = -0.65;
+            player.parts.armRPivot.rotation.x = -0.65;
+            player.mesh.position.set(chairPos.x, -0.32, chairPos.z);
+
+            document.getElementById('interact-prompt').classList.add('hidden');
+            const bar = document.getElementById('seated-bar');
+            const actBtn = document.getElementById('btn-seated-action');
+            bar.classList.remove('hidden'); bar.classList.add('flex');
+
+            // Configure context-specific seated action
+            if (context === 'classroom') {
+                actBtn.classList.remove('hidden'); actBtn.classList.add('flex');
+                document.getElementById('seated-action-icon').className = 'fa-solid fa-chalkboard-user';
+                document.getElementById('seated-action-label').textContent = 'Attend Live Lecture';
+                actBtn.onclick = startClassroomLecture;
+            } else if (context === 'library') {
+                if (workflow.heldBook) {
+                    actBtn.classList.remove('hidden'); actBtn.classList.add('flex');
+                    document.getElementById('seated-action-icon').className = 'fa-solid fa-book-open';
+                    document.getElementById('seated-action-label').textContent = `Read "${workflow.heldBook.title}"`;
+                    actBtn.onclick = () => openBookPage(workflow.heldBook, 0);
+                    // Automatically open the book reader when sitting with a book!
+                    openBookPage(workflow.heldBook, 0);
+                } else {
+                    actBtn.classList.add('hidden');
+                    showToast('Tip: Pick a book from a Library Bookshelf first, then sit here to read!', 'fa-book');
+                }
+            } else if (context === 'canteen') {
+                if (workflow.canteenOrder && workflow.canteenOrder.status === 'carrying') {
+                    actBtn.classList.remove('hidden'); actBtn.classList.add('flex');
+                    document.getElementById('seated-action-icon').className = 'fa-solid fa-utensils';
+                    document.getElementById('seated-action-label').textContent = `Eat ${workflow.canteenOrder.item.name}`;
+                    actBtn.onclick = startEatingAtTable;
+                    // Automatically start eating when seated with tray!
+                    startEatingAtTable();
+                } else {
+                    actBtn.classList.add('hidden');
+                    showToast('Pay at the Billing Counter & collect food from the Waiter first!', 'fa-mug-hot');
+                }
+            } else if (context === 'cse') {
+                actBtn.classList.remove('hidden'); actBtn.classList.add('flex');
+                document.getElementById('seated-action-icon').className = 'fa-solid fa-laptop-code';
+                document.getElementById('seated-action-label').textContent = 'Start Coding Practical';
+                actBtn.onclick = openCSEPracticalModal;
+                openCSEPracticalModal();
+            }
+        }
+
+        function standUp() {
+            if (!player.isSeated) return;
+            player.isSeated = false;
+            player.seatContext = null;
+            player.pos.copy(player.savedPos);
+            player.mesh.position.copy(player.pos);
+            player.parts.legLPivot.rotation.x = 0;
+            player.parts.legRPivot.rotation.x = 0;
+            player.parts.armLPivot.rotation.x = 0;
+            player.parts.armRPivot.rotation.x = 0;
+            const bar = document.getElementById('seated-bar');
+            bar.classList.add('hidden'); bar.classList.remove('flex');
+        }
+
+        // ============================================================================
+        // WORKFLOW 1: REALISTIC CANTEEN (BILL -> WAITER SERVES -> SIT & EAT)
+        // ============================================================================
+        function openCanteenBillingModal() {
+            if (workflow.canteenOrder && workflow.canteenOrder.status === 'paid') {
+                showToast(`You already paid! Collect Token #${workflow.canteenOrder.token} from the Waiter.`, 'fa-receipt');
+                return;
+            }
+            if (workflow.canteenOrder && workflow.canteenOrder.status === 'carrying') {
+                showToast('You are already holding your food tray! Sit at a dining table to eat.', 'fa-utensils');
+                return;
+            }
+            const html = `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-white/10 text-xs">
+                    <span>Cashier: <b>"Place your order &amp; get a Bill Token!"</b></span>
+                    <span class="text-emerald-400 font-extrabold text-sm">₹${stats.money}</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    ${CANTEEN_MENU.map(item => `
+                        <button onclick="payCanteenBill('${item.id}')" class="flex items-center justify-between p-3 rounded-2xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 transition group text-left">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl bg-amber-500/20 group-hover:bg-slate-950/20 flex items-center justify-center text-amber-400 group-hover:text-slate-950">
+                                    <i class="fa-solid ${item.icon}"></i>
+                                </div>
+                                <div>
+                                    <div class="font-bold text-xs sm:text-sm">${item.name}</div>
+                                    <div class="text-[10px] opacity-80">+${item.energy}% Energy • +${item.hunger}% Hunger</div>
+                                </div>
+                            </div>
+                            <span class="font-extrabold text-xs px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 group-hover:bg-slate-950 group-hover:text-amber-400">₹${item.price}</span>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+            openActivityModal('Canteen Billing Counter', 'Step 1: Pay Bill & Receive Token', 'fa-receipt', html);
+        }
+
+        window.payCanteenBill = function(itemId) {
+            const item = CANTEEN_MENU.find(x => x.id === itemId);
+            if (!item) return;
+            if (stats.money < item.price) {
+                showToast('Not enough Pocket Money! Complete a practical or sleep in Hostel.', 'fa-wallet');
+                return;
+            }
+            stats.money -= item.price;
+            const token = workflow.tokenCounter++;
+            workflow.canteenOrder = { token, item, status: 'paid' };
+            updateHUD();
+
+            // Show Digital Bill Receipt
+            const receiptHTML = `
+                <div class="p-4 rounded-2xl bg-amber-50 text-slate-900 font-mono text-xs space-y-2 border-2 border-dashed border-slate-400">
+                    <div class="text-center font-bold text-sm border-b border-slate-300 pb-1.5">CAMPUS CANTEEN RECEIPT</div>
+                    <div class="flex justify-between"><span>Token No:</span><b class="text-base text-rose-700">#${token}</b></div>
+                    <div class="flex justify-between"><span>Item:</span><b>${item.name}</b></div>
+                    <div class="flex justify-between"><span>Paid:</span><b class="text-emerald-700">₹${item.price} (PAID)</b></div>
+                    <div class="text-center text-[11px] text-slate-600 pt-2 border-t border-slate-300">
+                        Please collect your tray from the <b>Waiter at the Food Pickup Counter</b>.
+                    </div>
+                </div>
+                <button onclick="closeActivityModal()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+                    Go to Food Pickup Counter
+                </button>
+            `;
+            document.getElementById('modal-body').innerHTML = receiptHTML;
+            setObjective(`Token #${token}: Collect ${item.name} from Waiter at Pickup Counter`, 'fa-bell-concierge', new THREE.Vector3(46 + 4.5, 0, -54 + 4.5));
+        };
+
+        function collectFromWaiter() {
+            if (!workflow.canteenOrder || workflow.canteenOrder.status !== 'paid') {
+                showToast('Waiter: "Please pay at the Billing Counter first to get a Token!"', 'fa-receipt');
+                return;
+            }
+            workflow.canteenOrder.status = 'carrying';
+            // Show 3D Food Tray in player's hands!
+            player.parts.heldTray.visible = true;
+            // Animate Waiter nod/serve
+            if (staffNPCs.waiter) staffNPCs.waiter.serveTimer = 1.5;
+
+            showToast(`Waiter served your ${workflow.canteenOrder.item.name}! Sit at any Dining Table to eat.`, 'fa-utensils');
+            setObjective(`Carrying ${workflow.canteenOrder.item.name} — Sit at any Canteen Dining Chair`, 'fa-chair', new THREE.Vector3(46 - 2, 0, -54 - 3));
+        }
+
+        function startEatingAtTable() {
+            if (isEating || !workflow.canteenOrder || workflow.canteenOrder.status !== 'carrying') return;
+            isEating = true;
+            const item = workflow.canteenOrder.item;
+            const overlay = document.getElementById('eating-overlay');
+            const bar = document.getElementById('eating-bar');
+            document.getElementById('eating-label').textContent = `Eating ${item.name}...`;
+            overlay.classList.remove('hidden'); overlay.classList.add('flex');
+            document.getElementById('btn-seated-action').classList.add('hidden');
+
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += 5;
+                bar.style.width = `${progress}%`;
+                if (progress >= 100) {
+                    clearInterval(interval);
+                    overlay.classList.add('hidden'); overlay.classList.remove('flex');
+                    isEating = false;
+                    player.parts.heldTray.visible = false;
+                    stats.energy = Math.min(100, stats.energy + item.energy);
+                    stats.hunger = Math.min(100, stats.hunger + item.hunger);
+                    workflow.canteenOrder = null;
+                    setObjective(null);
+                    completeMission('canteen');
+                    updateHUD();
+                    showToast(`Finished ${item.name}! +${item.energy}% Energy, +${item.hunger}% Hunger.`, 'fa-mug-hot');
+                }
+            }, 130);
+        }
+
+        // ============================================================================
+        // WORKFLOW 2: REALISTIC LIBRARY (SHELF -> HOLD 3D BOOK -> SIT AT TABLE -> READ)
+        // ============================================================================
+        function openBookshelfModal() {
+            const html = `
+                <p class="text-xs text-slate-300">Pick a book from the shelf. You will carry it in 3D — then sit at any <b>Library Reading Table Chair</b> to read it!</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    ${LIBRARY_BOOKS.map(b => `
+                        <button onclick="pickLibraryBook('${b.id}')" class="text-left p-3.5 rounded-2xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 transition border border-white/10 group">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-4 h-10 rounded-sm shrink-0" style="background:${b.color}"></div>
+                                <div>
+                                    <div class="font-display font-bold text-sm">${b.title}</div>
+                                    <div class="text-[11px] opacity-80">${b.author} • ${b.pages.length} Pages</div>
+                                </div>
+                            </div>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+            openActivityModal('Central Library Bookshelf', 'Step 1: Pick a Book to Read', 'fa-book', html);
+        }
+
+        window.pickLibraryBook = function(bookId) {
+            const b = LIBRARY_BOOKS.find(x => x.id === bookId);
+            if (!b) return;
+            workflow.heldBook = b;
+            player.parts.heldBook.visible = true;
+            player.parts.heldBookMat.color.set(b.color);
+            closeActivityModal();
+            showToast(`Picked up "${b.title}"! Sit at a Library Reading Table to read.`, 'fa-book-open');
+            setObjective(`Carrying "${b.title}" — Sit at a Library Reading Chair`, 'fa-chair', new THREE.Vector3(46 + 1, 0, -16));
+        };
+
+        window.openBookPage = function(book, pageIdx) {
+            const b = typeof book === 'string' ? LIBRARY_BOOKS.find(x => x.id === book) : book;
+            const isLast = pageIdx === b.pages.length - 1;
+            const html = `
+                <div class="p-4 sm:p-5 rounded-2xl bg-amber-50 text-slate-900 shadow-inner min-h-[155px] flex flex-col justify-between">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-800">${b.title} — Page ${pageIdx + 1}/${b.pages.length}</div>
+                        <p class="mt-2.5 text-sm leading-relaxed font-medium">${b.pages[pageIdx]}</p>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-4 text-right">— ${b.author}</div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <button onclick="${pageIdx > 0 ? `openBookPage('${b.id}', ${pageIdx - 1})` : 'closeActivityModal()'}" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">
+                        ${pageIdx > 0 ? '← Prev Page' : 'Close Book'}
+                    </button>
+                    ${!isLast ? `
+                        <button onclick="openBookPage('${b.id}', ${pageIdx + 1})" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Next Page →</button>
+                    ` : `
+                        <button onclick="finishReadingBook()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Finish &amp; Return Book (+CGPA)</button>
+                    `}
+                </div>
+            `;
+            openActivityModal(b.title, 'Reading at Library Table', 'fa-book-open', html);
+        };
+
+        window.finishReadingBook = function() {
+            workflow.heldBook = null;
+            player.parts.heldBook.visible = false;
+            stats.cgpa = Math.min(10, stats.cgpa + 0.14);
+            stats.xp += 30;
+            setObjective(null);
+            completeMission('library');
+            updateHUD();
+            closeActivityModal();
+            showToast('Finished studying! Book returned. CGPA +0.14 & +30 XP', 'fa-book-open');
+        };
+
+        // ============================================================================
+        // WORKFLOW 3: CLASSROOM LIVE LECTURE (TEACHER NPC + SEATED QUIZ)
+        // ============================================================================
+        const LECTURES = [
+            {
+                topic: 'Newton’s Laws & Mechanics',
+                slides: [
+                    'Prof. Deshmukh: "Welcome class! Today we review Newton’s Second Law: Force equals Mass times Acceleration (F = m × a)."',
+                    'Prof. Deshmukh: "In mechanical engineering, this lets us calculate exact torque and thrust on moving shafts and vehicles."'
+                ],
+                q: 'If a 5 kg block accelerates at 4 m/s², what is the net Force?',
+                opts: ['9 N', '20 N', '1.25 N'],
+                ans: 1
+            },
+            {
+                topic: 'Algorithms & Complexity',
+                slides: [
+                    'Prof. Deshmukh: "When searching a sorted database of 1 million students, Linear Search checks up to 1,000,000 rows."',
+                    'Prof. Deshmukh: "Binary Search halves the search space each step, finding any record in just 20 comparisons: O(log n)!"'
+                ],
+                q: 'What is the time complexity of Binary Search?',
+                opts: ['O(1)', 'O(log n)', 'O(n²)'],
+                ans: 1
+            }
+        ];
+
+        let activeLecture = null;
+        function startClassroomLecture() {
+            activeLecture = LECTURES[Math.floor(Math.random() * LECTURES.length)];
+            showLectureSlide(0);
+        }
+
+        window.showLectureSlide = function(idx) {
+            if (idx < activeLecture.slides.length) {
+                const html = `
+                    <div class="p-4 rounded-2xl bg-slate-900/90 border border-amber-400/25 space-y-2">
+                        <div class="text-xs font-bold uppercase text-amber-400">Live Lecture • Slide ${idx + 1}/${activeLecture.slides.length}</div>
+                        <p class="text-sm text-white leading-relaxed">${activeLecture.slides[idx]}</p>
+                    </div>
+                    <button onclick="showLectureSlide(${idx + 1})" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+                        ${idx < activeLecture.slides.length - 1 ? 'Next Slide →' : 'Take Attendance Quiz →'}
+                    </button>
+                `;
+                openActivityModal(activeLecture.topic, 'Professor’s Live Lecture', 'fa-chalkboard-user', html);
+            } else {
+                const html = `
+                    <div class="p-4 rounded-2xl bg-blue-950/60 border border-sky-400/30 space-y-3">
+                        <p class="font-bold text-white">${activeLecture.q}</p>
+                        <div class="grid grid-cols-1 gap-2">
+                            ${activeLecture.opts.map((o, i) => `
+                                <button onclick="submitLectureQuiz(${i === activeLecture.ans})" class="text-left px-4 py-2.5 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 font-semibold transition">
+                                    ${String.fromCharCode(65 + i)}. ${o}
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                openActivityModal('Attendance Check', activeLecture.topic, 'fa-clipboard-check', html);
+            }
+        };
+
+        window.submitLectureQuiz = function(correct) {
+            stats.energy = Math.max(0, stats.energy - 10);
+            stats.attendance = Math.min(100, stats.attendance + 5);
+            if (correct) {
+                stats.cgpa = Math.min(10, stats.cgpa + 0.15);
+                stats.xp += 30;
+                showToast('Correct! Attendance +5%, CGPA +0.15, +30 XP', 'fa-graduation-cap');
+            } else {
+                stats.xp += 12;
+                showToast('Lecture attended! Attendance +5%, +12 XP', 'fa-chalkboard-user');
+            }
+            completeMission('class');
+            updateHUD();
+            closeActivityModal();
+        };
+
+        // ============================================================================
+        // WORKFLOW 4: LAB PRACTICALS (MECHANICAL LATHE, CSE, ENTC) & HOSTEL
+        // ============================================================================
+        function openMechPracticalModal() {
+            const html = `
+                <div class="p-4 rounded-2xl bg-slate-900/90 border border-orange-400/30 space-y-3">
+                    <p class="text-xs font-bold uppercase text-orange-400">Lathe Machine Shaft Turning</p>
+                    <p class="text-xs text-slate-300">Align the cutting tool slider to the target diameter <b>50 mm</b> (between 46 and 54) and click <b>Cut Shaft</b>!</p>
+                    <div class="flex items-center gap-3">
+                        <input id="lathe-slider" type="range" min="20" max="80" value="30" class="flex-1 accent-amber-500" oninput="document.getElementById('lathe-val').textContent=this.value+' mm'">
+                        <span id="lathe-val" class="font-mono font-bold text-amber-400 w-14 text-right">30 mm</span>
+                    </div>
+                </div>
+                <button onclick="submitLatheCut()" class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-sm">
+                    Engage Lathe &amp; Cut Shaft
+                </button>
+            `;
+            openActivityModal('Mechanical Workshop Practical', '3D Lathe Machine Calibration', 'fa-gears', html);
+        }
+
+        window.submitLatheCut = function() {
+            const val = parseInt(document.getElementById('lathe-slider').value, 10);
+            const ok = val >= 46 && val <= 54;
+            submitPractical('Mechanical Lathe', ok);
+        };
+
+        function openCSEPracticalModal() {
+            const html = `
+                <div class="p-3.5 rounded-2xl bg-slate-950 border border-sky-400/30 font-mono text-xs text-emerald-400">
+                    <div>const nums = [3, 5, 7];</div>
+                    <div>const sum = nums.reduce((a, b) => a + b, 0);</div>
+                    <div class="text-amber-300 mt-1">console.log(sum * 2); // Output?</div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <button onclick="submitPractical('CSE Coding', false)" class="py-3 rounded-xl bg-white/10 hover:bg-sky-500 hover:text-slate-950 font-bold transition">15</button>
+                    <button onclick="submitPractical('CSE Coding', true)" class="py-3 rounded-xl bg-white/10 hover:bg-sky-500 hover:text-slate-950 font-bold transition">30</button>
+                    <button onclick="submitPractical('CSE Coding', false)" class="py-3 rounded-xl bg-white/10 hover:bg-sky-500 hover:text-slate-950 font-bold transition">45</button>
+                </div>
+            `;
+            openActivityModal('CSE Computer Lab Practical', 'Seated Workstation Coding', 'fa-laptop-code', html);
+        }
+
+        function openENTCPracticalModal() {
+            const html = `
+                <div class="p-3.5 rounded-2xl bg-slate-900/80 border border-cyan-400/25">
+                    <p class="text-xs font-bold uppercase text-cyan-400 mb-1">Oscilloscope Logic Check</p>
+                    <p class="text-slate-200">For an <b>AND Gate</b> with inputs A = <b>1</b> and B = <b>0</b>, what is Output Y?</p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="submitPractical('ENTC Circuit', true)" class="py-3 rounded-xl bg-white/10 hover:bg-cyan-400 hover:text-slate-950 font-bold transition">Y = 0 (LOW)</button>
+                    <button onclick="submitPractical('ENTC Circuit', false)" class="py-3 rounded-xl bg-white/10 hover:bg-cyan-400 hover:text-slate-950 font-bold transition">Y = 1 (HIGH)</button>
+                </div>
+            `;
+            openActivityModal('ENTC Electronics Practical', 'Circuit Bench Verification', 'fa-microchip', html);
+        }
+
+        window.submitPractical = function(name, passed) {
+            stats.energy = Math.max(0, stats.energy - 12);
+            if (passed) {
+                stats.money += 50;
+                stats.cgpa = Math.min(10, stats.cgpa + 0.15);
+                stats.xp += 40;
+                showToast(`${name} Practical Passed! +₹50 Bonus, CGPA +0.15, +40 XP`, 'fa-award');
+            } else {
+                stats.xp += 15;
+                showToast(`${name} Practical Attempted! Try again for full marks (+15 XP).`, 'fa-flask');
+            }
+            completeMission('practical');
+            updateHUD();
+            closeActivityModal();
+        };
+
+        function openHostelSleepModal() {
+            const html = `
+                <div class="p-4 rounded-2xl bg-slate-900/80 border border-emerald-400/25 text-center space-y-2">
+                    <i class="fa-solid fa-bed text-3xl text-emerald-400"></i>
+                    <p class="font-bold text-base text-white">Sleep in Student Hostel?</p>
+                    <p class="text-xs text-slate-300">Restores <b>100% Energy</b>, starts <b>Day ${stats.day + 1}</b>, and awards <b>₹150 Daily Allowance</b>.</p>
+                </div>
+                <button onclick="confirmHostelSleep()" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold text-sm transition">
+                    Sleep Until Next Morning (+₹150)
+                </button>
+            `;
+            openActivityModal('Student Hostel', 'Rest & Advance Day', 'fa-bed', html);
+        }
+
+        window.confirmHostelSleep = function() {
+            stats.day += 1;
+            stats.energy = 100;
+            stats.hunger = Math.max(55, stats.hunger - 15);
+            stats.money += 150;
+            timeModeIdx = 0;
+            applyTimeMode();
+            completeMission('hostel');
+            updateHUD();
+            closeActivityModal();
+            showToast(`Good Morning! Day ${stats.day} started. +₹150 Allowance received!`, 'fa-sun');
+        };
+
+        // ============================================================================
+        // 3D ARTICULATED STUDENT AVATAR (WITH HELD 3D BOOK & FOOD TRAY)
+        // ============================================================================
+        function buildPlayerAvatar() {
+            const g = new THREE.Group();
+            const hoodieMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(stats.outfitColor) });
+            const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xfdba74 });
+            const hairMat = new THREE.MeshLambertMaterial({ color: 0x1c1917 });
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.3), hoodieMat);
+            torso.position.y = 1.12; torso.castShadow = true; g.add(torso);
+
+            const bag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.18), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+            bag.position.set(0, 1.14, 0.22); g.add(bag);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), skinMat);
+            head.position.y = 1.72; head.castShadow = true; g.add(head);
+
+            const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+            hair.position.y = 1.75; g.add(hair);
+
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat); eyeL.position.set(-0.08, 1.73, -0.22); g.add(eyeL);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.08; g.add(eyeR);
+
+            // Arms
+            const armLPivot = new THREE.Group(); armLPivot.position.set(-0.37, 1.42, 0);
+            const armL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), hoodieMat); armL.position.y = -0.28; armLPivot.add(armL);
+            g.add(armLPivot);
+
+            const armRPivot = new THREE.Group(); armRPivot.position.set(0.37, 1.42, 0);
+            const armR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), hoodieMat); armR.position.y = -0.28; armRPivot.add(armR);
+            g.add(armRPivot);
+
+            // Held 3D Book (Hidden by default)
+            const heldBookMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+            const heldBook = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.42), heldBookMat);
+            heldBook.position.set(0.28, 1.05, -0.45);
+            heldBook.visible = false;
+            g.add(heldBook);
+
+            // Held 3D Food Tray (Hidden by default)
+            const heldTray = new THREE.Group();
+            const trayBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.42), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+            heldTray.add(trayBase);
+            const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+            plate.position.set(-0.12, 0.05, 0); heldTray.add(plate);
+            const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.14, 10), new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
+            cup.position.set(0.16, 0.09, 0); heldTray.add(cup);
+            heldTray.position.set(0, 1.05, -0.52);
+            heldTray.visible = false;
+            g.add(heldTray);
+
+            // Legs
+            const legLPivot = new THREE.Group(); legLPivot.position.set(-0.15, 0.76, 0);
+            const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.76, 0.2), pantsMat); legL.position.y = -0.38; legLPivot.add(legL);
+            g.add(legLPivot);
+
+            const legRPivot = new THREE.Group(); legRPivot.position.set(0.15, 0.76, 0);
+            const legR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.76, 0.2), pantsMat); legR.position.y = -0.38; legRPivot.add(legR);
+            g.add(legRPivot);
+
+            player.mesh = g;
+            player.parts = { hoodieMat, armLPivot, armRPivot, legLPivot, legRPivot, heldBook, heldBookMat, heldTray };
+            scene.add(g);
+        }
+
+        // Helper: Build Static/Animated Staff NPC (Teacher, Librarian, Cashier, Waiter)
+        function createStaffNPC(x, z, rotY, shirtColor, labelText, hasTray = false) {
+            const g = new THREE.Group();
+            const shirt = new THREE.MeshLambertMaterial({ color: shirtColor });
+            const pants = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const skin = new THREE.MeshLambertMaterial({ color: 0xfdba74 });
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 12), skin); head.position.y = 1.65; g.add(head);
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.68, 0.28), shirt); torso.position.y = 1.12; g.add(torso);
+            const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.74, 0.18), pants); legL.position.set(-0.14, 0.37, 0); g.add(legL);
+            const legR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.74, 0.18), pants); legR.position.set(0.14, 0.37, 0); g.add(legR);
+
+            const armR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.56, 0.15), shirt);
+            armR.position.set(0.34, 1.18, 0); g.add(armR);
+
+            if (hasTray) {
+                const tray = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.38), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
+                tray.position.set(0, 1.05, 0.42); g.add(tray);
+            }
+
+            g.position.set(x, 0, z);
+            g.rotation.y = rotY;
+            scene.add(g);
+
+            const bubble = document.createElement('div');
+            bubble.className = 'npc-bubble';
+            bubble.textContent = labelText;
+            bubble.style.display = 'none';
+            document.getElementById('speech-layer').appendChild(bubble);
+
+            return { mesh: g, armR, bubble, serveTimer: 0 };
+        }
+
+        // ============================================================================
+        // 3D CAMPUS ARCHITECTURE & INTERACTABLE FURNITURE
+        // ============================================================================
+        function initWorld() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb);
+            scene.fog = new THREE.Fog(0x87ceeb, 75, 240);
+
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 350);
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            clock = new THREE.Clock();
+
+            hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b5e3c, 0.82);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfff7ed, 0.95);
+            sunLight.position.set(60, 95, 50);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            const d = 120;
+            sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            // Glowing 3D Waypoint Ring
+            waypointRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.9, 1.35, 28),
+                new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.88 })
+            );
+            waypointRing.rotation.x = -Math.PI / 2;
+            waypointRing.visible = false;
+            scene.add(waypointRing);
+
+            // Night Stars
+            const starGeo = new THREE.BufferGeometry();
+            const sv = [];
+            for (let i = 0; i < 600; i++) sv.push((Math.random() - 0.5) * 340, 55 + Math.random() * 90, (Math.random() - 0.5) * 340);
+            starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
+            starsMesh = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.9, transparent: true, opacity: 0 }));
+            scene.add(starsMesh);
+
+            buildEnvironment();
+            buildMainGateAndPlaza();
+            buildAcademicClassroom();
+            buildCentralLibrary();
+            buildCampusCanteen();
+            buildMechanicalWorkshop();
+            buildCSELab();
+            buildENTCLab();
+            buildHostel();
+            buildSportsComplex();
+            spawnRoamingNPCs();
+            buildPlayerAvatar();
+        }
+
+        function buildEnvironment() {
+            const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ color: 0x3b7a3e }));
+            ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+            function addRoad(w, l, x, z) {
+                const r = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+                r.rotation.x = -Math.PI / 2; r.position.set(x, 0.03, z); r.receiveShadow = true; scene.add(r);
+            }
+            addRoad(10, 145, 0, 10);
+            addRoad(100, 8, 0, 24);
+            addRoad(100, 8, 0, -16);
+            addRoad(100, 8, 0, -54);
+
+            function addTree(x, z) {
+                const g = new THREE.Group();
+                const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 4.6, 7), new THREE.MeshLambertMaterial({ color: 0x6b4423 }));
+                tr.position.y = 2.3; tr.castShadow = true; g.add(tr);
+                const cr = new THREE.Mesh(new THREE.ConeGeometry(2.3, 5.2, 8), new THREE.MeshLambertMaterial({ color: 0x15803d }));
+                cr.position.y = 6.0; cr.castShadow = true; g.add(cr);
+                g.position.set(x, 0, z); scene.add(g);
+                trees.push({ mesh: g, offset: Math.random() * Math.PI * 2 });
+            }
+            for (let z = 64; z >= 34; z -= 10) { addTree(-8.5, z); addTree(8.5, z); }
+            [-24, 24].forEach(x => { addTree(x, 8); addTree(x, -34); });
+
+            function addLamp(x, z) {
+                const g = new THREE.Group();
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 6.2, 6), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+                pole.position.y = 3.1; g.add(pole);
+                const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0 });
+                const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), bulbMat);
+                bulb.position.y = 6.3; g.add(bulb);
+                nightEmissives.push(bulbMat);
+                const pt = new THREE.PointLight(0xfbbf24, 0, 24); pt.position.set(x, 6.0, z); scene.add(pt); nightLights.push(pt);
+                g.position.set(x, 0, z); scene.add(g);
+            }
+            [56, 36, 4, -36].forEach(z => { addLamp(-6.2, z); addLamp(6.2, z); });
+
+            for (let i = 0; i < 12; i++) {
+                const cl = new THREE.Mesh(new THREE.BoxGeometry(10 + Math.random() * 8, 2.4, 6 + Math.random() * 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
+                cl.position.set((Math.random() - 0.5) * 190, 46 + Math.random() * 14, (Math.random() - 0.5) * 190);
+                scene.add(cl); clouds.push(cl);
+            }
+        }
+
+        function createEnterableBuilding(x, z, w, d, h, wallColor, roofColor, floorColor, doorSide, signTitle, signSub, signBg, mmColor) {
+            const g = new THREE.Group();
+            const wallMat = new THREE.MeshLambertMaterial({ color: wallColor });
+            const floorMat = new THREE.MeshLambertMaterial({ color: floorColor });
+            const roofMat = new THREE.MeshLambertMaterial({ color: roofColor });
+            const glassMat = new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), floorMat); floor.position.y = 0.1; floor.receiveShadow = true; g.add(floor);
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1.0, 0.55, d + 1.0), roofMat); roof.position.y = h; g.add(roof);
+
+            const t = 0.4;
+            const addWall = (ww, dd, wx, wz) => {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(ww, h, dd), wallMat);
+                m.position.set(wx, h / 2, wz); m.castShadow = true; g.add(m);
+            };
+
+            const doorW = 6.0;
+            if (doorSide === 'south') {
+                addWall(w, t, 0, -d / 2); addWall(t, d, -w / 2, 0); addWall(t, d, w / 2, 0);
+                addWall((w - doorW) / 2, t, -(w + doorW) / 4, d / 2); addWall((w - doorW) / 2, t, (w + doorW) / 4, d / 2);
+                const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.4, 2.2, 0.46), glassMat); win.position.set(0, h * 0.55, -d / 2); g.add(win);
+            } else if (doorSide === 'east') {
+                addWall(w, t, 0, -d / 2); addWall(w, t, 0, d / 2); addWall(t, d, -w / 2, 0);
+                addWall(t, (d - doorW) / 2, w / 2, -(d + doorW) / 4); addWall(t, (d - doorW) / 2, w / 2, (d + doorW) / 4);
+            } else if (doorSide === 'west') {
+                addWall(w, t, 0, -d / 2); addWall(w, t, 0, d / 2); addWall(t, d, w / 2, 0);
+                addWall(t, (d - doorW) / 2, -w / 2, -(d + doorW) / 4); addWall(t, (d - doorW) / 2, -w / 2, (d + doorW) / 4);
+            }
+
+            const sign = new THREE.Mesh(
+                new THREE.PlaneGeometry(Math.min(w, d) * 0.72, 2.0),
+                new THREE.MeshBasicMaterial({ map: createSignTexture(signTitle, signSub, signBg) })
+            );
+            if (doorSide === 'south') sign.position.set(0, h - 1.2, d / 2 + 0.3);
+            if (doorSide === 'east') { sign.rotation.y = Math.PI / 2; sign.position.set(w / 2 + 0.3, h - 1.2, 0); }
+            if (doorSide === 'west') { sign.rotation.y = -Math.PI / 2; sign.position.set(-w / 2 - 0.3, h - 1.2, 0); }
+            g.add(sign);
+
+            const interiorLight = new THREE.PointLight(0xfffbeb, 0.9, 28);
+            interiorLight.position.set(0, h - 0.8, 0); g.add(interiorLight);
+
+            g.position.set(x, 0, z);
+            scene.add(g);
+            minimapBuildings.push({ x, z, w, h: d, color: mmColor });
+            return g;
+        }
+
+        function addChairMesh(parent, x, z, rotY, color = 0x1d4ed8) {
+            const c = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({ color });
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.76), mat); seat.position.y = 0.56; c.add(seat);
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.82, 0.12), mat); back.position.set(0, 0.96, 0.34); c.add(back);
+            const legMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+            [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), legMat); leg.position.set(lx, 0.28, lz); c.add(leg);
+            });
+            c.position.set(x, 0, z); c.rotation.y = rotY;
+            parent.add(c);
+        }
+
+        function buildMainGateAndPlaza() {
+            const g = new THREE.Group();
+            const cream = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+            const red = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+            [-7.5, 7.5].forEach(x => {
+                const p = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.2, 2.6), cream);
+                p.position.set(x, 4.1, 0); p.castShadow = true; g.add(p);
+            });
+            const arch = new THREE.Mesh(new THREE.BoxGeometry(18.2, 2.6, 2.8), red);
+            arch.position.set(0, 8.8, 0); g.add(arch);
+            const sign = new THREE.Mesh(
+                new THREE.PlaneGeometry(15, 2.3),
+                new THREE.MeshBasicMaterial({ map: createSignTexture('COLLEGE CAMPUS', 'ENGINEERING & TECHNOLOGY', '#0f172a', '#f59e0b', '#fef08a', 600, 140), side: THREE.DoubleSide })
+            );
+            sign.position.set(0, 8.8, 1.45); g.add(sign);
+            g.position.set(0, 0, 74); scene.add(g);
+            minimapBuildings.push({ x: 0, z: 74, w: 16, h: 4, color: '#f59e0b' });
+
+            // Central Plaza Fountain
+            const basin = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.9, 20), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
+            basin.position.set(0, 0.45, 24); scene.add(basin);
+            const water = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 0.15, 20), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+            water.position.set(0, 0.85, 24); scene.add(water);
+            for (let i = 0; i < 16; i++) {
+                const drop = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+                drop.position.set(0, 1.2, 24); scene.add(drop);
+                fountainDrops.push({ mesh: drop, phase: (i / 16) * Math.PI * 2, angle: (i / 16) * Math.PI * 2 });
+            }
+        }
+
+        // 1. ACADEMIC CLASSROOM (Teacher NPC + Blackboard + 3 Rows of Desks & Chairs)
+        function buildAcademicClassroom() {
+            const g = createEnterableBuilding(0, -18, 22, 18, 6.4, 0xfde68a, 0x9a3412, 0xe7e5e4, 'south', 'ACADEMIC CLASSROOM', 'TEACHER LIVE LECTURE • SIT AT DESK', '#7c2d12', '#fbbf24');
+
+            // Chalkboard & Podium
+            const board = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 3.2), new THREE.MeshBasicMaterial({ map: createChalkboardTexture() }));
+            board.position.set(0, 3.2, -8.7); g.add(board);
+
+            const podium = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.25, 1.0), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+            podium.position.set(-4.2, 0.62, -6.4); g.add(podium);
+
+            // Animated Teacher NPC
+            staffNPCs.teacher = createStaffNPC(-2.2, -18 - 6.6, 0, 0x0f172a, 'Prof. Deshmukh: Sit down for lecture!');
+
+            // 3 Rows of Wooden Student Desks & Chairs
+            const wood = new THREE.MeshLambertMaterial({ color: 0x92400e });
+            [-2.2, 1.2, 4.6].forEach(rz => {
+                [-5.2, 5.2].forEach(rx => {
+                    const desk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.95, 1.15), wood);
+                    desk.position.set(rx, 0.48, rz); g.add(desk);
+                    addChairMesh(g, rx - 1.1, rz + 1.05, 0, 0x1e40af);
+                    addChairMesh(g, rx + 1.1, rz + 1.05, 0, 0x1e40af);
+
+                    // Register Seat as Interactable
+                    interactables.push({
+                        label: 'Sit at Student Desk (Attend Lecture)',
+                        icon: 'fa-chair',
+                        worldPos: new THREE.Vector3(rx - 1.1, 1.0, -18 + rz + 1.05),
+                        onInteract: () => sitOnChair(new THREE.Vector3(rx - 1.1, 0, -18 + rz + 1.05), new THREE.Vector3(0, 2.5, -18 - 8.5), 'classroom')
+                    });
+                });
+            });
+        }
+
+        // 2. CENTRAL LIBRARY (Packed 3D Bookshelves + Librarian NPC + Reading Tables & Chairs)
+        function buildCentralLibrary() {
+            const bx = 46, bz = -16;
+            const g = createEnterableBuilding(bx, bz, 20, 18, 6.4, 0xfefce8, 0x312e81, 0xd6d3d1, 'west', 'CENTRAL LIBRARY', 'PICK BOOKS FROM SHELF • READ AT TABLE', '#1e1b4b', '#818cf8');
+
+            // Tall Wooden Bookshelves Packed with Colorful 3D Books
+            const shelfMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+            const bookColors = [0xdc2626, 0x2563eb, 0x059669, 0xd97706, 0x7c3aed, 0x0891b2];
+            [-6.5, 6.5].forEach(sz => {
+                const shelf = new THREE.Mesh(new THREE.BoxGeometry(12.5, 4.2, 1.1), shelfMat);
+                shelf.position.set(1.5, 2.1, sz); g.add(shelf);
+                // Pack 3D books onto shelves
+                for (let row = 0; row < 3; row++) {
+                    for (let col = 0; col < 14; col++) {
+                        const bk = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.45, 0.72, 0.65),
+                            new THREE.MeshLambertMaterial({ color: bookColors[(row * 5 + col) % bookColors.length] })
+                        );
+                        bk.position.set(-4.0 + col * 0.82, 0.95 + row * 1.15, sz + (sz < 0 ? 0.35 : -0.35));
+                        g.add(bk);
+                    }
+                }
+                interactables.push({
+                    label: 'Browse Bookshelf & Pick a Book',
+                    icon: 'fa-book',
+                    worldPos: new THREE.Vector3(bx + 1.5, 1.0, bz + sz + (sz < 0 ? 1.5 : -1.5)),
+                    onInteract: openBookshelfModal
+                });
+            });
+
+            // Librarian Desk & NPC
+            const libDesk = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.15, 4.2), shelfMat);
+            libDesk.position.set(7.6, 0.58, 0); g.add(libDesk);
+            staffNPCs.librarian = createStaffNPC(bx + 8.6, bz, -Math.PI / 2, 0x4338ca, 'Librarian: Pick a book & sit at a table!');
+
+            // Reading Tables & Chairs
+            const tblMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+            [-2.2, 2.2].forEach(tz => {
+                const tbl = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.0, 2.0), tblMat);
+                tbl.position.set(0.5, 0.5, tz); g.add(tbl);
+                addChairMesh(g, 0.5, tz + 1.45, 0, 0x4f46e5);
+                interactables.push({
+                    label: 'Sit at Library Reading Table',
+                    icon: 'fa-book-open',
+                    worldPos: new THREE.Vector3(bx + 0.5, 1.0, bz + tz + 1.45),
+                    onInteract: () => sitOnChair(new THREE.Vector3(bx + 0.5, 0, bz + tz + 1.45), new THREE.Vector3(bx + 0.5, 1.0, bz + tz), 'library')
+                });
+            });
+        }
+
+        // 3. CAMPUS CANTEEN (Billing Counter + Cashier, Pickup Counter + Waiter, Dining Tables)
+        function buildCampusCanteen() {
+            const cx = 46, cz = -54;
+            const g = createEnterableBuilding(cx, cz, 20, 18, 5.8, 0xffedd5, 0xc2410c, 0xf1f5f9, 'west', 'CAMPUS CANTEEN', '1. PAY BILL • 2. WAITER • 3. SIT & EAT', '#9a3412', '#f97316');
+
+            const counterMat = new THREE.MeshLambertMaterial({ color: 0x7c2d12 });
+
+            // Billing Counter (North-East) + Cashier NPC
+            const billCounter = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 5.5), counterMat);
+            billCounter.position.set(6.5, 0.6, -4.5); g.add(billCounter);
+            const billSign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.0), new THREE.MeshBasicMaterial({ map: createSignTexture('1. BILLING COUNTER', 'PAY & GET TOKEN', '#7c2d12', '#fbbf24') }));
+            billSign.rotation.y = -Math.PI / 2; billSign.position.set(6.4, 3.2, -4.5); g.add(billSign);
+
+            staffNPCs.cashier = createStaffNPC(cx + 8.0, cz - 4.5, -Math.PI / 2, 0x059669, 'Cashier: Order & pay bill here!');
+            interactables.push({
+                label: 'Billing Counter (Order & Pay Bill)',
+                icon: 'fa-receipt',
+                worldPos: new THREE.Vector3(cx + 4.8, 1.0, cz - 4.5),
+                onInteract: openCanteenBillingModal
+            });
+
+            // Food Pickup Counter (South-East) + Waiter NPC with Tray
+            const pickCounter = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 5.5), counterMat);
+            pickCounter.position.set(6.5, 0.6, 4.5); g.add(pickCounter);
+            const pickSign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.0), new THREE.MeshBasicMaterial({ map: createSignTexture('2. FOOD PICKUP', 'COLLECT FROM WAITER', '#0f172a', '#38bdf8') }));
+            pickSign.rotation.y = -Math.PI / 2; pickSign.position.set(6.4, 3.2, 4.5); g.add(pickSign);
+
+            staffNPCs.waiter = createStaffNPC(cx + 8.0, cz + 4.5, -Math.PI / 2, 0xdc2626, 'Waiter: Show Token to collect tray!', true);
+            interactables.push({
+                label: 'Collect Food Tray from Waiter',
+                icon: 'fa-bell-concierge',
+                worldPos: new THREE.Vector3(cx + 4.8, 1.0, cz + 4.5),
+                onInteract: collectFromWaiter
+            });
+
+            // Dining Tables & Chairs
+            const tblMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+            [[-2.0, -3.5], [-2.0, 3.5]].forEach(([tx, tz]) => {
+                const tbl = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.95, 2.0), tblMat);
+                tbl.position.set(tx, 0.48, tz); g.add(tbl);
+                addChairMesh(g, tx, tz + 1.45, 0, 0xea580c);
+                interactables.push({
+                    label: 'Sit at Canteen Dining Table',
+                    icon: 'fa-utensils',
+                    worldPos: new THREE.Vector3(cx + tx, 1.0, cz + tz + 1.45),
+                    onInteract: () => sitOnChair(new THREE.Vector3(cx + tx, 0, cz + tz + 1.45), new THREE.Vector3(cx + tx, 1.0, cz + tz), 'canteen')
+                });
+            });
+        }
+
+        // 4. MECHANICAL WORKSHOP (3D Lathe Machine & Spinning Gears)
+        function buildMechanicalWorkshop() {
+            const mx = -46, mz = 24;
+            const g = createEnterableBuilding(mx, mz, 18, 16, 6.0, 0xe2e8f0, 0xc2410c, 0xcbd5e1, 'east', 'MECHANICAL WORKSHOP', '3D LATHE & MACHINING PRACTICAL', '#7c2d12', '#fb923c');
+            const steel = new THREE.MeshLambertMaterial({ color: 0x475569 });
+            const gearMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+
+            [-3.5, 3.5].forEach(z => {
+                const lathe = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.3, 1.8), steel); lathe.position.set(-2.5, 0.65, z); g.add(lathe);
+                const gear = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.16, 8, 12), gearMat); gear.position.set(-2.5, 1.8, z); g.add(gear);
+                spinningGears.push(gear);
+            });
+            interactables.push({
+                label: 'Operate Lathe Machine (Practical +₹50)',
+                icon: 'fa-gears',
+                worldPos: new THREE.Vector3(mx - 1.0, 1.0, mz),
+                onInteract: openMechPracticalModal
+            });
+        }
+
+        // 5. CSE COMPUTER LAB (Glowing PCs & Sittable Chairs)
+        function buildCSELab() {
+            const lx = -46, lz = -16;
+            const g = createEnterableBuilding(lx, lz, 18, 16, 5.8, 0xe2e8f0, 0x0f172a, 0xcbd5e1, 'east', 'CSE COMPUTER LAB', 'SIT AT PC • CODING PRACTICAL', '#0f172a', '#38bdf8');
+            const deskMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+            const monMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+
+            [-3.8, 2.8].forEach(z => {
+                [-4.5, -0.5].forEach(px => {
+                    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 1.1), deskMat); desk.position.set(px, 0.5, z); g.add(desk);
+                    const mon = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.12), monMat); mon.position.set(px, 1.4, z - 0.25); g.add(mon);
+                    addChairMesh(g, px, z + 1.05, 0, 0x2563eb);
+                    interactables.push({
+                        label: 'Sit at CSE Lab PC (Coding Practical)',
+                        icon: 'fa-laptop-code',
+                        worldPos: new THREE.Vector3(lx + px, 1.0, lz + z + 1.05),
+                        onInteract: () => sitOnChair(new THREE.Vector3(lx + px, 0, lz + z + 1.05), new THREE.Vector3(lx + px, 1.4, lz + z - 0.25), 'cse')
+                    });
+                });
+            });
+        }
+
+        // 6. ENTC CIRCUIT LAB
+        function buildENTCLab() {
+            const ex = 46, ez = 24;
+            const g = createEnterableBuilding(ex, ez, 18, 16, 5.8, 0xf1f5f9, 0x0e7490, 0xe2e8f0, 'west', 'ENTC CIRCUIT LAB', 'OSCILLOSCOPE & LOGIC PRACTICAL', '#0e7490', '#22d3ee');
+            const benchMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+            const scopeMat = new THREE.MeshLambertMaterial({ color: 0x10b981 });
+            [-3.5, 3.5].forEach(z => {
+                const bench = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.1, 1.8), benchMat); bench.position.set(2, 0.55, z); g.add(bench);
+                const scope = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.8), scopeMat); scope.position.set(2, 1.5, z); g.add(scope);
+            });
+            interactables.push({
+                label: 'Start ENTC Circuit Practical (+₹50)',
+                icon: 'fa-microchip',
+                worldPos: new THREE.Vector3(ex + 1, 1.0, ez),
+                onInteract: openENTCPracticalModal
+            });
+        }
+
+        // 7. STUDENT HOSTEL
+        function buildHostel() {
+            const hx = -46, hz = -54;
+            const g = createEnterableBuilding(hx, hz, 18, 16, 5.6, 0xfef9c3, 0x065f46, 0xd6d3d1, 'east', 'STUDENT HOSTEL', 'SLEEP • RESTORE ENERGY +₹150', '#064e3b', '#34d399');
+            const wood = new THREE.MeshLambertMaterial({ color: 0x451a03 });
+            const bedMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+            [-4.2, 4.2].forEach(z => {
+                const fr = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.6, 2.4), wood); fr.position.set(-4.5, 0.3, z); g.add(fr);
+                const mt = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.25, 2.2), bedMat); mt.position.set(-4.5, 0.72, z); g.add(mt);
+            });
+            const fanG = new THREE.Group();
+            const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.9), new THREE.MeshLambertMaterial({ color: 0x334155 })); rod.position.y = -0.45; fanG.add(rod);
+            const bMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+            const b1 = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 0.35), bMat); b1.position.y = -0.9; fanG.add(b1);
+            const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.06, 3.6), bMat); b2.position.y = -0.9; fanG.add(b2);
+            fanG.position.set(0, 5.4, 0); g.add(fanG); fans.push(fanG);
+
+            interactables.push({
+                label: 'Sleep in Hostel Bed (Next Day +₹150)',
+                icon: 'fa-bed',
+                worldPos: new THREE.Vector3(hx - 2, 1.0, hz),
+                onInteract: openHostelSleepModal
+            });
+        }
+
+        // 8. SPORTS COMPLEX (Football + Basketball)
+        function buildSportsComplex() {
+            const g = new THREE.Group();
+            const pitch = new THREE.Mesh(new THREE.PlaneGeometry(46, 30), new THREE.MeshLambertMaterial({ color: 0x22c55e }));
+            pitch.rotation.x = -Math.PI / 2; pitch.position.y = 0.05; pitch.receiveShadow = true; g.add(pitch);
+            const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            [-21, 21].forEach(gx => {
+                const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.2), postMat); p1.position.set(gx, 1.6, -3.5); g.add(p1);
+                const p2 = p1.clone(); p2.position.z = 3.5; g.add(p2);
+                const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 7.2), postMat); bar.rotation.x = Math.PI / 2; bar.position.set(gx, 3.2, 0); g.add(bar);
+            });
+            g.position.set(0, 0, -78); scene.add(g);
+            minimapBuildings.push({ x: 0, z: -78, w: 46, h: 30, color: '#4ade80' });
+
+            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+            ball.position.set(0, 0.45, -78); ball.castShadow = true; scene.add(ball); football.mesh = ball;
+
+            // Basketball Hoop
+            const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), new THREE.MeshLambertMaterial({ color: 0xb45309 }));
+            court.rotation.x = -Math.PI / 2; court.position.set(34, 0.06, -84); scene.add(court);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 4.8), new THREE.MeshLambertMaterial({ color: 0x334155 })); pole.position.set(34, 2.4, -92); scene.add(pole);
+            const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 0.15), new THREE.MeshLambertMaterial({ color: 0xffffff })); board.position.set(34, 4.4, -91.5); scene.add(board);
+            const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 8, 16), new THREE.MeshLambertMaterial({ color: 0xf97316 })); hoop.rotation.x = Math.PI / 2; hoop.position.set(34, 3.9, -90.8); scene.add(hoop);
+            const bball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 14), new THREE.MeshLambertMaterial({ color: 0xea580c })); bball.position.set(34, 0.32, -84); scene.add(bball);
+            basketball.mesh = bball;
+
+            interactables.push({
+                label: 'Shoot Basketball Hoop (+₹20 & XP)',
+                icon: 'fa-basketball',
+                worldPos: new THREE.Vector3(34, 1.0, -84),
+                onInteract: () => {
+                    if (basketball.active) return;
+                    basketball.active = true; basketball.t = 0;
+                    basketball.start.set(34, 1.8, -84); basketball.end.set(34, 3.9, -90.8);
+                    stats.goals += 1; stats.money += 20; stats.xp += 25;
+                    completeMission('sports'); updateHUD();
+                    showToast('SWISH! Basketball scored! +₹20 & +25 XP', 'fa-basketball');
+                }
+            });
+        }
+
+        function spawnRoamingNPCs() {
+            const quotes = ['Canteen samosa is hot!', 'Lecture starts soon!', 'Library is super quiet.', 'Football match at 5 PM!', 'Lathe practical done!'];
+            const colors = [0x2563eb, 0xdc2626, 0x059669, 0x7c3aed, 0xd97706];
+            const paths = [
+                { x1: -4, z1: 60, x2: -4, z2: 6 },
+                { x1: 4, z1: 56, x2: 4, z2: 8 },
+                { x1: -32, z1: 24, x2: 32, z2: 24 },
+                { x1: -32, z1: -16, x2: 32, z2: -16 },
+                { x1: -32, z1: -54, x2: 32, z2: -54 }
+            ];
+            for (let i = 0; i < 10; i++) {
+                const path = paths[i % paths.length];
+                const g = new THREE.Group();
+                const shirt = new THREE.MeshLambertMaterial({ color: colors[i % colors.length] });
+                const pants = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfdba74 })); head.position.y = 1.62; g.add(head);
+                const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.66, 0.26), shirt); torso.position.y = 1.1; g.add(torso);
+                const legL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.72, 0.17), pants); legL.position.set(-0.13, 0.36, 0); g.add(legL);
+                const legR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.72, 0.17), pants); legR.position.set(0.13, 0.36, 0); g.add(legR);
+                const st = Math.random();
+                g.position.set(THREE.MathUtils.lerp(path.x1, path.x2, st), 0, THREE.MathUtils.lerp(path.z1, path.z2, st));
+                scene.add(g);
+                const bubble = document.createElement('div');
+                bubble.className = 'npc-bubble'; bubble.textContent = quotes[i % quotes.length]; bubble.style.display = 'none';
+                document.getElementById('speech-layer').appendChild(bubble);
+                roamingNPCs.push({ mesh: g, legL, legR, path, t: st, dir: i % 2 === 0 ? 1 : -1, speed: 0.04 + Math.random() * 0.02, bubble });
+            }
+        }
+
+        // --- TIME CYCLE, TELEPORT & MINIMAP ---
+        const TIME_MODES = [
+            { name: 'Day', icon: 'fa-sun', sky: 0x87ceeb, fog: 0x87ceeb, sun: 0.95, hemi: 0.82, night: 0, stars: 0 },
+            { name: 'Sunset', icon: 'fa-cloud-sun', sky: 0xf97316, fog: 0xfb923c, sun: 0.72, hemi: 0.52, night: 0.6, stars: 0.25 },
+            { name: 'Night', icon: 'fa-moon', sky: 0x071224, fog: 0x071224, sun: 0.18, hemi: 0.25, night: 1.5, stars: 0.95 }
+        ];
+
+        function applyTimeMode() {
+            const m = TIME_MODES[timeModeIdx];
+            scene.background.setHex(m.sky); scene.fog.color.setHex(m.fog);
+            sunLight.intensity = m.sun; hemiLight.intensity = m.hemi; starsMesh.material.opacity = m.stars;
+            nightLights.forEach(l => { l.intensity = m.night; });
+            nightEmissives.forEach(mat => { mat.emissiveIntensity = m.night > 0 ? 1.1 : 0.05; });
+            document.getElementById('time-label').textContent = m.name;
+            document.getElementById('time-icon').className = `fa-solid ${m.icon} text-amber-400`;
+        }
+
+        function teleportTo(place) {
+            if (player.isSeated) standUp();
+            const map = {
+                gate:      { x: 0,   z: 82,  yaw: 0 },
+                classroom: { x: 0,   z: -6,  yaw: 0 },
+                library:   { x: 33,  z: -16, yaw: -Math.PI / 2 },
+                canteen:   { x: 33,  z: -54, yaw: -Math.PI / 2 },
+                mech:      { x: -34, z: 24,  yaw: Math.PI / 2 },
+                cse:       { x: -34, z: -16, yaw: Math.PI / 2 },
+                entc:      { x: 34,  z: 24,  yaw: -Math.PI / 2 },
+                hostel:    { x: -34, z: -54, yaw: Math.PI / 2 },
+                sports:    { x: 0,   z: -60, yaw: 0 }
+            };
+            const s = map[place];
+            if (!s) return;
+            player.pos.set(s.x, 0, s.z); player.yaw = s.yaw;
+            document.getElementById('teleport-drawer').classList.add('hidden');
+        }
+
+        function updateZoneAndMinimap() {
+            const { x, z } = player.pos;
+            let zone = 'College Campus Boulevard';
+            if (z > 68) zone = 'Main Gate';
+            else if (Math.abs(x) < 12 && Math.abs(z - 24) < 12) zone = 'Central Fountain Plaza';
+            else if (Math.abs(x) < 13 && z < -8 && z > -29) zone = 'Academic Classroom';
+            else if (x > 34 && Math.abs(z + 16) < 10) zone = 'Central Library';
+            else if (x > 34 && Math.abs(z + 54) < 10) zone = 'Campus Canteen';
+            else if (x < -34 && Math.abs(z - 24) < 10) zone = 'Mechanical Workshop';
+            else if (x < -34 && Math.abs(z + 16) < 10) zone = 'CSE Computer Lab';
+            else if (x > 34 && Math.abs(z - 24) < 10) zone = 'ENTC Circuit Lab';
+            else if (x < -34 && Math.abs(z + 54) < 10) zone = 'Student Hostel';
+            else if (z < -62) zone = 'Sports Ground';
+            document.getElementById('hud-zone').textContent = zone;
+
+            const canvas = document.getElementById('minimap-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            const scale = 0.52, cx = w / 2, cy = h / 2 + 8;
+            minimapBuildings.forEach(b => {
+                ctx.fillStyle = b.color;
+                ctx.fillRect(cx + (b.x - b.w / 2) * scale, cy + (b.z - b.h / 2) * scale, b.w * scale, b.h * scale);
+            });
+            ctx.save();
+            ctx.translate(cx + x * scale, cy + z * scale);
+            ctx.rotate(-player.yaw);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4.5, 5); ctx.lineTo(-4.5, 5); ctx.closePath(); ctx.fill();
+            ctx.restore();
+        }
+
+        // --- CONTROLS SETUP ---
+        function setupControls() {
+            document.querySelectorAll('.dept-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.dept-btn').forEach(b => {
+                        b.className = 'dept-btn px-2 py-2 rounded-xl bg-slate-800/80 text-slate-200 font-semibold text-xs border border-white/15 hover:bg-slate-700';
+                    });
+                    btn.className = 'dept-btn px-2 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs border border-amber-300';
+                    stats.dept = btn.dataset.dept;
+                });
+            });
+
+            document.querySelectorAll('.color-swatch').forEach(sw => {
+                sw.addEventListener('click', () => {
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+                    sw.classList.add('selected');
+                    stats.outfitColor = sw.dataset.color;
+                });
+            });
+
+            document.getElementById('btn-start-sim').addEventListener('click', () => {
+                stats.name = document.getElementById('input-name').value.trim() || 'Aarav';
+                player.parts.hoodieMat.color.set(stats.outfitColor);
+                document.getElementById('start-overlay').style.display = 'none';
+                isGameStarted = true;
+                updateHUD();
+                showToast(`Welcome ${stats.name}! Use GPS or walk to Canteen, Library, or Classroom.`, 'fa-graduation-cap');
+            });
+
+            window.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                if (!isGameStarted || isModalOpen) return;
+                if (e.code === 'KeyE') {
+                    if (player.isSeated) standUp();
+                    else if (activeInteractable) activeInteractable.onInteract();
+                }
+                if (e.code === 'KeyV') toggleCameraMode();
+                if (e.code === 'Space' && player.onGround && !player.isSeated) { player.velY = 7.5; player.onGround = false; }
+            });
+            window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+            const dom = renderer.domElement;
+            dom.addEventListener('mousedown', (e) => { isMouseDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY; });
+            window.addEventListener('mouseup', () => { isMouseDragging = false; });
+            window.addEventListener('mousemove', (e) => {
+                if (!isGameStarted || isModalOpen || !isMouseDragging) return;
+                player.yaw -= (e.clientX - lastMouseX) * 0.0045;
+                player.pitch = Math.max(-0.45, Math.min(0.85, player.pitch + (e.clientY - lastMouseY) * 0.004));
+                lastMouseX = e.clientX; lastMouseY = e.clientY;
+            });
+
+            // Mobile Touch UI
+            const joyZone = document.getElementById('joystick-zone');
+            const joyKnob = document.getElementById('joystick-knob');
+            const mobileActs = document.getElementById('mobile-actions');
+            const syncTouch = () => {
+                joyZone.style.display = isTouchMode ? 'flex' : 'none';
+                mobileActs.style.display = isTouchMode ? 'flex' : 'none';
+            };
+            syncTouch();
+
+            document.getElementById('btn-touch-toggle').addEventListener('click', () => { isTouchMode = !isTouchMode; syncTouch(); });
+
+            const maxR = 36;
+            joyZone.addEventListener('touchstart', (e) => { e.preventDefault(); joyInput.active = true; joyInput.touchId = e.changedTouches[0].identifier; }, { passive: false });
+            joyZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (const t of e.changedTouches) {
+                    if (t.identifier === joyInput.touchId) {
+                        const r = joyZone.getBoundingClientRect();
+                        const dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
+                        const dist = Math.min(maxR, Math.hypot(dx, dy)), ang = Math.atan2(dy, dx);
+                        joyKnob.style.transform = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
+                        joyInput.x = (Math.cos(ang) * dist) / maxR; joyInput.y = (Math.sin(ang) * dist) / maxR;
+                    }
+                }
+            }, { passive: false });
+            const endJoy = (e) => {
+                for (const t of e.changedTouches) {
+                    if (t.identifier === joyInput.touchId) {
+                        joyInput.active = false; joyInput.touchId = null; joyInput.x = 0; joyInput.y = 0;
+                        joyKnob.style.transform = 'translate(0px, 0px)';
+                    }
+                }
+            };
+            joyZone.addEventListener('touchend', endJoy); joyZone.addEventListener('touchcancel', endJoy);
+
+            dom.addEventListener('touchstart', (e) => {
+                for (const t of e.changedTouches) {
+                    if (t.clientX > window.innerWidth * 0.35 && !lookTouch.active) {
+                        lookTouch.active = true; lookTouch.touchId = t.identifier; lookTouch.lastX = t.clientX; lookTouch.lastY = t.clientY;
+                    }
+                }
+            }, { passive: true });
+            dom.addEventListener('touchmove', (e) => {
+                for (const t of e.changedTouches) {
+                    if (t.identifier === lookTouch.touchId) {
+                        player.yaw -= (t.clientX - lookTouch.lastX) * 0.005;
+                        player.pitch = Math.max(-0.45, Math.min(0.85, player.pitch + (t.clientY - lookTouch.lastY) * 0.0045));
+                        lookTouch.lastX = t.clientX; lookTouch.lastY = t.clientY;
+                    }
+                }
+            }, { passive: true });
+            const endLook = (e) => { for (const t of e.changedTouches) { if (t.identifier === lookTouch.touchId) { lookTouch.active = false; lookTouch.touchId = null; } } };
+            dom.addEventListener('touchend', endLook); dom.addEventListener('touchcancel', endLook);
+
+            const doInteract = () => {
+                if (isModalOpen) return;
+                if (player.isSeated) standUp();
+                else if (activeInteractable) activeInteractable.onInteract();
+            };
+            document.getElementById('btn-touch-interact').addEventListener('click', doInteract);
+            document.getElementById('interact-prompt').addEventListener('click', doInteract);
+            document.getElementById('btn-stand-up').addEventListener('click', standUp);
+            document.getElementById('btn-touch-cam').addEventListener('click', toggleCameraMode);
+            document.getElementById('btn-cam-mode').addEventListener('click', toggleCameraMode);
+            document.getElementById('btn-touch-jump').addEventListener('click', () => { if (player.onGround && !player.isSeated) { player.velY = 7.5; player.onGround = false; } });
+            document.getElementById('btn-touch-sprint').addEventListener('click', (e) => {
+                player.sprintingTouch = !player.sprintingTouch;
+                e.currentTarget.classList.toggle('sprint-active', player.sprintingTouch);
+            });
+
+            document.getElementById('btn-modal-close').addEventListener('click', closeActivityModal);
+            document.getElementById('btn-time-cycle').addEventListener('click', () => { timeModeIdx = (timeModeIdx + 1) % TIME_MODES.length; applyTimeMode(); });
+            document.getElementById('btn-teleport-toggle').addEventListener('click', () => document.getElementById('teleport-drawer').classList.toggle('hidden'));
+            document.querySelectorAll('.tp-item').forEach(b => b.addEventListener('click', () => teleportTo(b.dataset.tp)));
+            document.getElementById('btn-missions-toggle').addEventListener('click', () => document.getElementById('missions-panel').classList.toggle('hidden'));
+            document.getElementById('btn-close-missions').addEventListener('click', () => document.getElementById('missions-panel').classList.add('hidden'));
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function toggleCameraMode() {
+            isFirstPerson = !isFirstPerson;
+            player.mesh.visible = !isFirstPerson;
+            document.getElementById('cam-label').textContent = isFirstPerson ? '1st Person' : '3rd Person';
+        }
+
+        // --- PROJECT SPEECH BUBBLE HELPER ---
+        function projectBubble(npcObj, maxDist = 14) {
+            if (!isGameStarted || isModalOpen) { npcObj.bubble.style.display = 'none'; return; }
+            const dist = player.pos.distanceTo(npcObj.mesh.position);
+            if (dist < maxDist) {
+                const hp = new THREE.Vector3(npcObj.mesh.position.x, 2.3, npcObj.mesh.position.z).project(camera);
+                if (hp.z < 1) {
+                    npcObj.bubble.style.display = 'block';
+                    npcObj.bubble.style.left = `${(hp.x * 0.5 + 0.5) * window.innerWidth}px`;
+                    npcObj.bubble.style.top = `${(-hp.y * 0.5 + 0.5) * window.innerHeight}px`;
+                    return;
+                }
+            }
+            npcObj.bubble.style.display = 'none';
+        }
+
+        // --- MAIN 60FPS GAME LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const t = clock.elapsedTime;
+
+            // Environment Animations
+            fans.forEach(f => { f.rotation.y += dt * 8; });
+            spinningGears.forEach(g => { g.rotation.z += dt * 2.5; });
+            trees.forEach(tr => { tr.mesh.rotation.z = Math.sin(t * 1.4 + tr.offset) * 0.02; });
+            clouds.forEach(c => { c.position.x += dt * 1.0; if (c.position.x > 105) c.position.x = -105; });
+            fountainDrops.forEach(d => {
+                const p = (t * 1.8 + d.phase) % 1;
+                d.mesh.position.set(Math.cos(d.angle) * p * 2.6, 0.9 + Math.sin(p * Math.PI) * 2.4, 24 + Math.sin(d.angle) * p * 2.6);
+            });
+            if (waypointRing && waypointRing.visible) {
+                const s = 1 + Math.sin(t * 5) * 0.18;
+                waypointRing.scale.set(s, s, 1);
+            }
+
+            // Staff NPCs (Teacher gesturing, Waiter serving, Cashier, Librarian)
+            if (staffNPCs.teacher) {
+                staffNPCs.teacher.armR.rotation.x = -0.6 + Math.sin(t * 3.5) * 0.45;
+                projectBubble(staffNPCs.teacher, 16);
+            }
+            if (staffNPCs.librarian) projectBubble(staffNPCs.librarian, 14);
+            if (staffNPCs.cashier) projectBubble(staffNPCs.cashier, 12);
+            if (staffNPCs.waiter) {
+                if (staffNPCs.waiter.serveTimer > 0) {
+                    staffNPCs.waiter.serveTimer -= dt;
+                    staffNPCs.waiter.mesh.position.y = Math.abs(Math.sin(t * 12)) * 0.12;
+                } else {
+                    staffNPCs.waiter.mesh.position.y = 0;
+                }
+                projectBubble(staffNPCs.waiter, 12);
+            }
+
+            // Roaming Student NPCs
+            roamingNPCs.forEach((npc, idx) => {
+                npc.t += npc.dir * npc.speed * dt;
+                if (npc.t >= 1) { npc.t = 1; npc.dir = -1; }
+                if (npc.t <= 0) { npc.t = 0; npc.dir = 1; }
+                const nx = THREE.MathUtils.lerp(npc.path.x1, npc.path.x2, npc.t);
+                const nz = THREE.MathUtils.lerp(npc.path.z1, npc.path.z2, npc.t);
+                const dx = nx - npc.mesh.position.x, dz = nz - npc.mesh.position.z;
+                npc.mesh.position.set(nx, 0, nz);
+                if (Math.hypot(dx, dz) > 0.001) npc.mesh.rotation.y = Math.atan2(dx, dz);
+                const sw = Math.sin(t * 8 + idx) * 0.45;
+                npc.legL.rotation.x = sw; npc.legR.rotation.x = -sw;
+                projectBubble(npc, 13);
+            });
+
+            // Basketball & Football Physics
+            if (basketball.active) {
+                basketball.t += dt * 1.3;
+                if (basketball.t >= 1) { basketball.active = false; basketball.mesh.position.set(34, 0.32, -84); }
+                else {
+                    basketball.mesh.position.lerpVectors(basketball.start, basketball.end, basketball.t);
+                    basketball.mesh.position.y += Math.sin(basketball.t * Math.PI) * 2.8;
+                }
+            }
+            if (football.mesh) {
+                const bp = football.mesh.position;
+                if (Math.hypot(player.pos.x - bp.x, player.pos.z - bp.z) < 1.3 && !isModalOpen && !player.isSeated) {
+                    football.vel.copy(new THREE.Vector3(bp.x - player.pos.x, 0, bp.z - player.pos.z).normalize().multiplyScalar(15));
+                }
+                bp.addScaledVector(football.vel, dt);
+                football.vel.multiplyScalar(0.95);
+                if (Math.abs(bp.x) > 20.5 && Math.abs(bp.z + 78) < 3.6) {
+                    stats.goals += 1; stats.money += 30; stats.xp += 35;
+                    bp.set(0, 0.45, -78); football.vel.set(0, 0, 0);
+                    completeMission('sports'); updateHUD();
+                    showToast('GOOOAL! +₹30 Bonus & +35 XP!', 'fa-futbol');
+                }
+                bp.x = Math.max(-22, Math.min(22, bp.x));
+                bp.z = Math.max(-92, Math.min(-64, bp.z));
+            }
+
+            // Player Movement
+            if (isGameStarted && !isModalOpen && !player.isSeated) {
+                const wantSprint = (keys['ShiftLeft'] || keys['ShiftRight'] || player.sprintingTouch) && stats.energy > 2;
+                const speed = wantSprint ? 16.5 : 9.8;
+                const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+                const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+                let mF = 0, mR = 0;
+                if (keys['KeyW'] || keys['ArrowUp']) mF += 1;
+                if (keys['KeyS'] || keys['ArrowDown']) mF -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) mR += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) mR -= 1;
+                if (joyInput.active) { mF -= joyInput.y; mR += joyInput.x; }
+
+                const moving = Math.hypot(mF, mR) > 0.05;
+                if (moving) {
+                    const mv = new THREE.Vector3().addScaledVector(forward, mF).addScaledVector(right, mR);
+                    if (mv.length() > 1) mv.normalize();
+                    player.pos.addScaledVector(mv, speed * dt);
+                    player.mesh.rotation.y = Math.atan2(-mv.x, -mv.z);
+
+                    const swing = Math.sin(t * (wantSprint ? 14 : 9.5)) * (wantSprint ? 0.72 : 0.48);
+                    player.parts.legLPivot.rotation.x = swing;
+                    player.parts.legRPivot.rotation.x = -swing;
+                    // Keep arms steady if carrying book or tray
+                    if (workflow.heldBook || (workflow.canteenOrder && workflow.canteenOrder.status === 'carrying')) {
+                        player.parts.armLPivot.rotation.x = -0.85;
+                        player.parts.armRPivot.rotation.x = -0.85;
+                    } else {
+                        player.parts.armLPivot.rotation.x = -swing * 0.8;
+                        player.parts.armRPivot.rotation.x = swing * 0.8;
+                    }
+                    if (wantSprint) stats.energy = Math.max(0, stats.energy - 5 * dt);
+                    stats.hunger = Math.max(0, stats.hunger - 0.4 * dt);
+                    updateHUD();
+                } else {
+                    player.parts.legLPivot.rotation.x *= 0.8;
+                    player.parts.legRPivot.rotation.x *= 0.8;
+                    if (!workflow.heldBook && !(workflow.canteenOrder && workflow.canteenOrder.status === 'carrying')) {
+                        player.parts.armLPivot.rotation.x *= 0.8;
+                        player.parts.armRPivot.rotation.x *= 0.8;
+                    }
+                }
+
+                if (!player.onGround) {
+                    player.velY -= 19.5 * dt;
+                    player.pos.y += player.velY * dt;
+                    if (player.pos.y <= 0) { player.pos.y = 0; player.velY = 0; player.onGround = true; }
+                }
+
+                player.pos.x = Math.max(-115, Math.min(115, player.pos.x));
+                player.pos.z = Math.max(-105, Math.min(105, player.pos.z));
+                player.mesh.position.copy(player.pos);
+
+                // Check Nearby Interactables
+                activeInteractable = null;
+                let closest = 3.2;
+                for (const item of interactables) {
+                    const d = Math.hypot(player.pos.x - item.worldPos.x, player.pos.z - item.worldPos.z);
+                    if (d < closest) { closest = d; activeInteractable = item; }
+                }
+                const promptEl = document.getElementById('interact-prompt');
+                const touchAct = document.getElementById('btn-touch-interact');
+                const ch = document.getElementById('crosshair');
+                if (activeInteractable) {
+                    document.getElementById('interact-text').textContent = isTouchMode ? activeInteractable.label : `[E] ${activeInteractable.label}`;
+                    document.getElementById('interact-icon').className = `fa-solid ${activeInteractable.icon}`;
+                    promptEl.classList.remove('hidden'); promptEl.classList.add('flex');
+                    touchAct.classList.add('interact-ready'); ch.classList.add('active');
+                } else {
+                    promptEl.classList.add('hidden'); promptEl.classList.remove('flex');
+                    touchAct.classList.remove('interact-ready'); ch.classList.remove('active');
+                }
+            }
+
+            // Camera Positioning
+            if (isFirstPerson) {
+                camera.position.set(player.pos.x, player.pos.y + (player.isSeated ? 1.25 : 1.65), player.pos.z);
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = player.yaw;
+                camera.rotation.x = -player.pitch;
+            } else {
+                const camDist = 5.4;
+                const camH = (player.isSeated ? 2.1 : 2.6) + player.pitch * 2.8;
+                camera.position.set(
+                    player.pos.x + Math.sin(player.yaw) * camDist,
+                    player.pos.y + Math.max(1.1, camH),
+                    player.pos.z + Math.cos(player.yaw) * camDist
+                );
+                camera.lookAt(player.pos.x, player.pos.y + (player.isSeated ? 1.1 : 1.45), player.pos.z);
+            }
+
+            updateZoneAndMinimap();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            renderMissions();
+            initWorld();
+            setupControls();
+            animate();
+        };
+    </script>
+</body>
+</html>
